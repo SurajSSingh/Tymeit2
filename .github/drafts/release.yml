@@ -51,7 +51,6 @@ jobs:
             target/**/release/bundle/**/*.msi
             target/**/release/bundle/**/*-setup.exe
 
-  # #region installable
   web:
     runs-on: ubuntu-latest
     steps:
@@ -62,4 +61,3 @@ jobs:
           cache: true
       - run: vp run --filter web build
       # TODO: deploy `web/build` to a static host. It must answer unknown paths with `index.html`.
-  # #endregion installable

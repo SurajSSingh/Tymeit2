@@ -1,51 +1,31 @@
 # Working in this repository
 
-<!-- #region template -->
-
-This is a template. Every change also has to work in its other shapes, and in the projects made from it: read [docs/template.md](docs/template.md) first. Comments such as `#region example` mark what `mask init` or `mask eject` removes.
-
-<!-- #endregion template -->
-<!-- #region tauri -->
-
 Svelte shows the interface, and Rust does everything else: through Tauri on the desktop, and as WebAssembly in browsers. There is no SvelteKit, and so no server code in TypeScript. [ARCH-003](docs/decisions/ARCH-003-sveltekit-only-without-rust.md) says why.
-
-<!-- #endregion tauri -->
 
 ## Where code goes
 
-| Path             | Contains                                                                            | Must not                                                             |
-| ---------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `crates/core`    | All application logic, with tests                                                   | Depend on the crates below, or use what browsers lack <!-- #rust --> |
-| `crates/cli`     | Argument parsing and output. Quickest way to run core logic                         | Contain logic <!-- #rust -->                                         |
-| `crates/storage` | Key-value storage: a JSON file, or SQLite with the `sqlite` feature                 | Depend on Tauri <!-- #rust -->                                       |
-| `crates/desktop` | Tauri setup and one-line commands                                                   | Contain logic <!-- #tauri -->                                        |
-| `crates/env`     | Environment variables as a Rust type, generated from `.env.schema`                  | Be edited by hand, or used by the core <!-- #rust -->                |
-| `crates/wasm`    | `app-core` for the browser: one-line functions, and the program behind `cargo wasm` | Contain logic <!-- #tauri -->                                        |
-| `web`            | The interface, in Svelte with Effect and Tailwind                                   | Know where it runs, outside of `platform/` <!-- #web -->             |
-
-<!-- #region web -->
+| Path             | Contains                                                                            | Must not                                              |
+| ---------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `crates/core`    | All application logic, with tests                                                   | Depend on the crates below, or use what browsers lack |
+| `crates/cli`     | Argument parsing and output. Quickest way to run core logic                         | Contain logic                                         |
+| `crates/storage` | Key-value storage: a JSON file, or SQLite with the `sqlite` feature                 | Depend on Tauri                                       |
+| `crates/desktop` | Tauri setup and one-line commands                                                   | Contain logic                                         |
+| `crates/env`     | Environment variables as a Rust type, generated from `.env.schema`                  | Be edited by hand, or used by the core                |
+| `crates/wasm`    | `app-core` for the browser: one-line functions, and the program behind `cargo wasm` | Contain logic                                         |
+| `web`            | The interface, in Svelte with Effect and Tailwind                                   | Know where it runs, outside of `platform/`            |
 
 ## The platform
 
 `web/src/lib/platform/` is the only code that knows where the app runs, and `platform.ts` lists what the app may use. Components use these services, and never `fetch`, `localStorage` or Tauri.
 
-<!-- #endregion web -->
-<!-- #region tauri -->
-
 | Service         | Web (`platform/web`)      | Desktop (`platform/tauri`)         |
 | --------------- | ------------------------- | ---------------------------------- |
 | `Backend`       | `app-core` as WebAssembly | `app-core` through Tauri commands  |
-| `KeyValueStore` | `localStorage`            | `app-storage`                      |
+| `KeyValueStore` | IndexedDB                 | `app-storage`                      |
 | `HttpClient`    | `fetch`                   | `fetch` through Rust, without CORS |
 | `Notifications` | Notification API          | System notifications               |
 
-<!-- #endregion tauri -->
-<!-- #region web -->
-
 `contract.ts` describes how a platform must behave, and `mask e2e` checks it in the real thing. To add a capability, add it to `platform.ts`, follow the type errors, and add a check to the contract.
-
-<!-- #endregion web -->
-<!-- #region tauri -->
 
 ## Adding a backend feature
 
@@ -56,8 +36,6 @@ Svelte shows the interface, and Rust does everything else: through Tauri on the 
 5. Add a check to `contract.ts` if the feature uses a new kind of input or output.
 
 `about` goes all this way. [docs/recipes.md](docs/recipes.md) shows calls that can fail, structs, progress, binary data, what only the desktop can do, where state belongs, and which crates work in browsers.
-
-<!-- #endregion tauri -->
 
 ## Documenting a change
 
@@ -94,23 +72,23 @@ When something can go wrong, use the first of these that works:
 
 [docs/testing.md](docs/testing.md) shows how to write the last four. Tests describe behaviour through the public interface, so that rewriting the inside does not break them. Never assert which functions were called. Delete a test once a type or rule makes its failure impossible.
 
-| Rule                                                                 | Enforced by           | Where to change it                             |
-| -------------------------------------------------------------------- | --------------------- | ---------------------------------------------- |
-| Which part of the frontend may import which                          | Fallow                | `.fallowrc.jsonc` <!-- #web -->                |
-| No unused files, exports or packages, copies, or overly complex code | Fallow                | `.fallowrc.jsonc` <!-- #web -->                |
-| No tests that hardly check anything                                  | Fallow                | `.fallowrc.jsonc` <!-- #web -->                |
-| No `fetch` or `localStorage` outside the platform                    | Linter                | `vite.config.ts` <!-- #web -->                 |
-| Which crate may depend on Tauri or storage                           | cargo-deny            | `deny.toml` <!-- #tauri -->                    |
-| No unused crates                                                     | cargo-shear           | `Cargo.toml` of the crate <!-- #rust -->       |
-| No unchecked SQL, and no files or threads in the core                | Clippy                | `clippy.toml`, also in the core <!-- #rust --> |
-| Migrations on `main` never change                                    | archgate              | `docs/decisions/DATA-001-*` <!-- #rust -->     |
-| Documents of a change are complete and in order                      | OpenSpec and archgate | `docs/decisions/GEN-001-*`                     |
-| Decisions are complete, and links lead somewhere                     | archgate              | `docs/decisions/GEN-002-*`                     |
-| No contradicting flags, or order that only a comment explains        | archgate              | `docs/decisions/GEN-005-*`                     |
-| Proofs say what they cover                                           | archgate              | `docs/decisions/GEN-006-*`                     |
-| Exceptions to a rule say why                                         | archgate              | `docs/decisions/GEN-007-*`                     |
+| Rule                                                                 | Enforced by           | Where to change it              |
+| -------------------------------------------------------------------- | --------------------- | ------------------------------- |
+| Which part of the frontend may import which                          | Fallow                | `.fallowrc.jsonc`               |
+| No unused files, exports or packages, copies, or overly complex code | Fallow                | `.fallowrc.jsonc`               |
+| No tests that hardly check anything                                  | Fallow                | `.fallowrc.jsonc`               |
+| No `fetch` or `localStorage` outside the platform                    | Linter                | `vite.config.ts`                |
+| Which crate may depend on Tauri or storage                           | cargo-deny            | `deny.toml`                     |
+| No unused crates                                                     | cargo-shear           | `Cargo.toml` of the crate       |
+| No unchecked SQL, and no files or threads in the core                | Clippy                | `clippy.toml`, also in the core |
+| Migrations on `main` never change                                    | archgate              | `docs/decisions/DATA-001-*`     |
+| Documents of a change are complete and in order                      | OpenSpec and archgate | `docs/decisions/GEN-001-*`      |
+| Decisions are complete, and links lead somewhere                     | archgate              | `docs/decisions/GEN-002-*`      |
+| No contradicting flags, or order that only a comment explains        | archgate              | `docs/decisions/GEN-005-*`      |
+| Proofs say what they cover                                           | archgate              | `docs/decisions/GEN-006-*`      |
+| Exceptions to a rule say why                                         | archgate              | `docs/decisions/GEN-007-*`      |
 
-`mask check` runs all of them. `pnpm exec fallow guard <file>` shows which imports a file may have. <!-- #web -->
+`mask check` runs all of them. `pnpm exec fallow guard <file>` shows which imports a file may have.
 
 ## Commands
 
@@ -118,27 +96,27 @@ When something can go wrong, use the first of these that works:
 
 `mask check` and `mask test` cover everything. Run them before calling a change done, and `mask fix` before that. While you work, the part is enough:
 
-| Working on | Needs                     | Check             | Test                                               |
-| ---------- | ------------------------- | ----------------- | -------------------------------------------------- |
-| Frontend   | Node.js, and Rust if used | `mask check web`  | `mask test web` and `mask e2e web` <!-- #web -->   |
-| Rust       | Rust                      | `mask check rust` | `mask test rust` <!-- #rust -->                    |
-| Desktop    | Both, and Tauri           | `mask check`      | `mask test` and `mask e2e desktop` <!-- #tauri --> |
-| Documents  | Node.js                   | `mask check docs` | None                                               |
+| Working on | Needs                     | Check             | Test                               |
+| ---------- | ------------------------- | ----------------- | ---------------------------------- |
+| Frontend   | Node.js, and Rust if used | `mask check web`  | `mask test web` and `mask e2e web` |
+| Rust       | Rust                      | `mask check rust` | `mask test rust`                   |
+| Desktop    | Both, and Tauri           | `mask check`      | `mask test` and `mask e2e desktop` |
+| Documents  | Node.js                   | `mask check docs` | None                               |
 
-- `mask dev` runs the app in a browser, at http://localhost:5173. Afterwards, look at `mask logs` and `mask slow`: they show errors, and how long each operation took. <!-- #web -->
-- `mask look "/some/path"` saves screenshots. Look at them after every visual change. <!-- #web -->
-- [docs/running-app.md](docs/running-app.md) shows how to see and control the running app, and to find what is slow. <!-- #web -->
-- `mask cli about` runs the CLI. <!-- #rust -->
-- After changing a query or a migration, run `mask sql` and commit `crates/storage/.sqlx`. Until then, a changed query does not compile. Never change a migration that is on `main`; add another one. <!-- #rust -->
+- `mask dev` runs the app in a browser, at http://localhost:5173. Afterwards, look at `mask logs` and `mask slow`: they show errors, and how long each operation took.
+- `mask look "/some/path"` saves screenshots. Look at them after every visual change.
+- [docs/running-app.md](docs/running-app.md) shows how to see and control the running app, and to find what is slow.
+- `mask cli about` runs the CLI.
+- After changing a query or a migration, run `mask sql` and commit `crates/storage/.sqlx`. Until then, a changed query does not compile. Never change a migration that is on `main`; add another one.
 - A new environment variable goes into `.env.schema`, and nowhere else. [docs/environment-variables.md](docs/environment-variables.md) shows how.
 - If `FENCE_SANDBOX` is set, you are in a sandbox. [docs/sandbox.md](docs/sandbox.md) says what it blocks. Do not work around it. Say what was blocked and why you need it.
 
 ## Conventions
 
 - Fix lint findings instead of suppressing them. If a suppression is right, use `#[expect(lint, reason = "…")]` in Rust, or a disable comment with a reason after `--` in TypeScript. For archgate, write `// archgate-ignore GEN-005/order-in-types <reason>` in the line above.
-- Rust: no `unwrap`, `expect`, `panic!` or indexing outside tests. Log with `tracing`. <!-- #rust -->
-- TypeScript: Effect 4, which differs from version 3. Its documentation is in `web/node_modules/effect/AGENTS.md`; follow that over memory. <!-- #web -->
-- Component tests run in Chromium, so layout, canvases and editors work. Test imports come from `vite-plus/test`, or from `@effect/vitest` for `it.effect`. Vite+ documentation is in `node_modules/vite-plus/docs`. <!-- #web -->
-- Style with Tailwind and the colour tokens in `web/src/app.css`, such as `bg-primary`. No shadcn-svelte components are installed. Add one only when asked: `pnpm -C web dlx shadcn-svelte add <name>`. <!-- #web -->
+- Rust: no `unwrap`, `expect`, `panic!` or indexing outside tests. Log with `tracing`.
+- TypeScript: Effect 4, which differs from version 3. Its documentation is in `web/node_modules/effect/AGENTS.md`; follow that over memory.
+- Component tests run in Chromium, so layout, canvases and editors work. Test imports come from `vite-plus/test`, or from `@effect/vitest` for `it.effect`. Vite+ documentation is in `node_modules/vite-plus/docs`.
+- Style with Tailwind and the colour tokens in `web/src/app.css`, such as `bg-primary`. No shadcn-svelte components are installed. Add one only when asked: `pnpm -C web dlx shadcn-svelte add <name>`.
 - To upgrade a tool, change its version in `mise.toml`, `.node-version`, `package.json`, `rust-toolchain.toml` or `maskfile.md`, wherever it is. Upgrade `typescript`, `vite-plus` and `@effect/tsgo` together, and likewise the `specta` crates.
 - To add a command, make it work with pnpm or Cargo alone, then call that from `maskfile.md`. CI calls them directly, because Mask reports success for a command that was killed.

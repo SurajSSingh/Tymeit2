@@ -24,32 +24,19 @@ const saysItsVersion: Check = Effect.gen(function* () {
   yield* expectEqual(/^\d+\.\d+\.\d+/u.test(version), true);
 });
 
-// #region example
-const greets: Check = Effect.gen(function* () {
-  const backend = yield* Backend;
-  // `app-core` tests the logic. This tests the way to it, for results and for errors with fields.
-  yield* expectEqual(yield* backend.greet("Zoë"), { message: "Hello, Zoë!" });
-  yield* expectEqual(yield* Effect.flip(backend.greet("")), { _tag: "EmptyName" });
-  yield* expectEqual(yield* Effect.flip(backend.greet("a".repeat(51))), {
-    _tag: "NameTooLong",
-    max: 50,
-  });
+const journal: Check = Effect.gen(function* () {
+  const result = yield* Backend.use((backend) =>
+    backend.journal(
+      "",
+      { type: "Add", id: "test", at: 123, text: "Lunch #water(2) @sam" },
+      [100, 200],
+    ),
+  );
+  yield* expectEqual(
+    result.status === "Ready" && result.series.find((s) => s.tracker.tag === "water")?.days[0],
+    2,
+  );
 });
-
-// Half of an emoji, as in `"👋".slice(0, 1)`, is text in JavaScript but not in Rust. Greeting it
-// crashed the desktop app, while browsers replace it with "�".
-const greetsWithAnyText: Check = Effect.gen(function* () {
-  const backend = yield* Backend;
-  const isGreeted = Effect.fn("contract.isGreeted")(function* (text: string) {
-    const name = `<${text.slice(0, 40)}>`;
-    const { message } = yield* backend.greet(name);
-    return message.toWellFormed() === `Hello, ${name.toWellFormed()}!`;
-  });
-  yield* expectEqual(yield* isGreeted("a\uD83D"), true);
-  const result = yield* Arbitrary.checkEffect(Arbitrary.schema(Schema.String), isGreeted);
-  yield* expectEqual(Arbitrary.formatCheckFailure(result), undefined);
-});
-// #endregion example
 
 const stores: Check = Effect.gen(function* () {
   const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, "contract:");
@@ -102,9 +89,8 @@ const notifies: Check = Notifications.use((notifications) =>
  * with `pnpm e2e` and in the desktop app with `pnpm e2e:desktop`. Open `/dev/contract` to see it.
  */
 export const contract = {
+  "records a measurement": journal,
   "says its version": saysItsVersion,
-  "greets, or explains why not": greets, // #example
-  "greets with any text": greetsWithAnyText, // #example
   "stores values": stores,
   "stores any text": storesAnyText,
   "fetches over HTTP": fetches,

@@ -7,7 +7,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	about: (options?: InvokeOptions) => __TAURI_INVOKE<About>("about", undefined, options),
-	greet: (name: string, options?: InvokeOptions) => typedError<Greeting, GreetError>(__TAURI_INVOKE("greet", { name }, options)),
+	journal: (saved: string, action: Action, days: (number | null)[], options?: InvokeOptions) => __TAURI_INVOKE<JournalView>("journal", { saved, action, days }, options),
 	storageGet: (key: string, options?: InvokeOptions) => typedError<string | null, StorageError>(__TAURI_INVOKE("storage_get", { key }, options)),
 	storageSet: (key: string, value: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_set", { key, value }, options)),
 	storageRemove: (key: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_remove", { key }, options)),
@@ -58,27 +58,112 @@ export type About = {
 	version: string,
 };
 
-/**
- *  Why a greeting could not be created.
- * 
- *  Serialised with a `_tag` field so the frontend can use it as an Effect error unchanged.
- */
-export type GreetError = 
-/**  The name was empty or only whitespace. */
-{ _tag: "EmptyName" } | 
-/**  The name was longer than allowed. */
-{ _tag: "NameTooLong"; 
-/**  Longest accepted name, in characters. */
-max: number };
+/**  A single request against a saved journal. All timestamps are epoch milliseconds. */
+export type Action = 
+/**  Read the selected week. */
+({ type: "Open" }) & { at?: never; file?: never; id?: never; tag?: never } | 
+/**  Merge a backup into a copy. */
+({ type: "Import"; 
+/**  Original file text. */
+file: string }) & { at?: never; id?: never; tag?: never } | 
+/**  Add a note. */
+{
+	type: "Add",
+} & Entry | 
+/**  Correct a note without changing its identity. */
+{
+	type: "Edit",
+} & Entry | 
+/**  Remove a note. */
+({ type: "Delete"; 
+/**  Note identifier. */
+id: string }) & { at?: never; file?: never; tag?: never } | 
+/**  Create a tag. */
+{
+	type: "Create",
+} & Tracker | 
+/**  Update settings under the same tag. */
+{
+	type: "Update",
+} & Tracker | 
+/**  Remove a tile, leaving notes untouched. */
+({ type: "Remove"; 
+/**  Tracker name. */
+tag: string }) & { at?: never; file?: never; id?: never } | 
+/**  Start or finish timing. */
+({ type: "Timer"; 
+/**  Timer name. */
+tag: string; 
+/**  Time of tap. */
+at: number | null; 
+/**  Identity of the resulting note. */
+id: string }) & { file?: never };
 
-/**  A greeting for one person. */
-export type Greeting = {
-	/**  Text to show to the user. */
-	message: string,
+export type Entry = {
+	id: string,
+	at: number | null,
+	text: string,
+};
+
+/**  The complete candidate state or an error with no state to commit. */
+export type JournalView = 
+/**  Ready for display. */
+{ status: "Ready"; 
+/**  Portable backup. */
+saved: string; 
+/**  Latest first. */
+entries: Entry[]; 
+/**  Board and its daily statistics. */
+series: Series[]; 
+/**  Timer intervals derived from completed entries. */
+spans: Span[]; 
+/**  Import counts. */
+report: Report } | 
+/**  The existing journal should remain unchanged. */
+{ status: "Error"; 
+/**  Safe to show to the user. */
+message: string };
+
+export type Kind = "Count" | "Number" | "Scale" | "Timer" | "Choice" | "Note";
+
+export type Report = {
+	added: number,
+	trackers: number,
+	duplicates: number,
+	skipped: number,
+	converted: number,
+};
+
+export type Series = {
+	tracker: Tracker,
+	days: (number | null)[],
+	counts: number[],
+};
+
+export type Span = {
+	id: string,
+	tag: string,
+	start: number | null,
+	end: number | null,
 };
 
 /**  A [`StoreError`] in a form the frontend can receive. */
 export type StorageError = { _tag: "StorageError"; message: string };
+
+export type Tracker = {
+	tag: string,
+	label: string,
+	emoji: string,
+	kind: Kind,
+	unit: string,
+	min: number | null,
+	max: number | null,
+	step: number | null,
+	picks: string[],
+	board: string,
+	mean: boolean,
+	started: number | null,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

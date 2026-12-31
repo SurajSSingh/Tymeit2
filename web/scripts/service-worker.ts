@@ -31,7 +31,7 @@ export function serviceWorker(): Plugin {
         const version = createHash("sha256");
         const files: string[] = [];
         const add = (file: string, content: string | Uint8Array) => {
-          files.push(`/${file}`);
+          files.push(file);
           version.update(file).update(content);
         };
         for (const [file, output] of Object.entries(bundle)) {

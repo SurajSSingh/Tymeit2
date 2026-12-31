@@ -23,25 +23,4 @@ describe.skipIf(unavailable !== undefined)(`desktop app (${unavailable ?? "avail
     expect(results).not.toEqual([]);
     expect(results).toEqual((results as string[]).filter((result) => result.startsWith("ok:")));
   });
-
-  // #region example
-  test("keeps data after a restart", async () => {
-    await withApp(async ({ evaluate }) => {
-      await evaluate(`
-        const input = document.querySelector("input");
-        if (!input) return null;
-        input.value = "Ada";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        document.querySelector("form").requestSubmit();
-        return true;
-      `);
-      expect(await evaluate(`return document.querySelector("[role=status]")?.textContent`)).toBe(
-        "Hello, Ada!",
-      );
-    });
-    await withApp(async ({ evaluate }) => {
-      expect(await evaluate(`return document.querySelector("input")?.value || null`)).toBe("Ada");
-    });
-  });
-  // #endregion example
 });

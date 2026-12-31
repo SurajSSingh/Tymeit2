@@ -30,17 +30,13 @@ mask look "/?mock=offline"
 
 These are optional. Nothing of them is installed or running until you use it:
 
-| To                                                        | Use                                                                                      |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| See, click and type in the real desktop app, or call Rust | `mask dev desktop --inspect`, then `mask inspect "driver-session start"` <!-- #tauri --> |
-| Find what makes a page slow, or uses memory, in a browser | `mask browser start`, see below                                                          |
-| Get a second opinion on a Svelte component                | `mask review`, with its file                                                             |
-
-<!-- #region tauri -->
+| To                                                        | Use                                                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| See, click and type in the real desktop app, or call Rust | `mask dev desktop --inspect`, then `mask inspect "driver-session start"` |
+| Find what makes a page slow, or uses memory, in a browser | `mask browser start`, see below                                          |
+| Get a second opinion on a Svelte component                | `mask review`, with its file                                             |
 
 `mask inspect` also takes `"webview-screenshot --file .logs/app.jpg"`, `"webview-dom-snapshot --type accessibility"`, `"webview-interact --action click --strategy text --selector Save"` and more, see `mask inspect help`. It cannot record calls to Rust; use `mask slow` or `RUST_LOG=tauri::ipc=trace`. Without a display, start the app with `xvfb-run -a mask dev desktop --inspect`.
-
-<!-- #endregion tauri -->
 
 To find out what a page spends its time on while it loads, during `mask dev`:
 
@@ -63,11 +59,9 @@ The number is the one that `new_page` shows. End with `mask browser stop`. Devel
 Measure before optimising, and never assert durations in tests. Start with `mask slow`, and work on what has the highest total. These also run by themselves during development:
 
 - `mask logs`, the browser's console and `mask look` warn about clicks and key presses that take over 200 ms, and say where the time went.
-- With the `sqlite` feature, the desktop app logs SQL that takes over a second. <!-- #tauri -->
+- With the `sqlite` feature, the desktop app logs SQL that takes over a second.
 
 To look closer:
-
-<!-- #region tauri -->
 
 | Question                         | How                                                                                                                    |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -77,7 +71,5 @@ To look closer:
 | What is slow in the desktop app? | `pnpm --filter desktop exec tauri build --no-bundle -- --profile profiling`, then `samply record` with what it built   |
 
 [samply](https://github.com/mstange/samply) opens the result in the Firefox Profiler.
-
-<!-- #endregion tauri -->
 
 To see what is slow in the frontend, record it in the browser's Performance panel during `mask dev`.

@@ -6,19 +6,14 @@
 export type Outcome<T, E> = { status: "ok"; data: T } | { status: "error"; error: E };
 
 /**
- * A greeting for one person.
+ * A single request against a saved journal. All timestamps are epoch milliseconds.
  */
-export interface Greeting {
-    /**
-     * Text to show to the user.
-     */
-    message: string;
-}
+export type Action = { type: "Open" } | { type: "Import"; file: string } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "Timer"; tag: string; at: number; id: string };
 
 /**
- * What `greet` returns.
+ * The complete candidate state or an error with no state to commit.
  */
-export type GreetOutcome = Outcome<Greeting, GreetError>;
+export type JournalView = { status: "Ready"; saved: string; entries: Entry[]; series: Series[]; spans: Span[]; report: Report } | { status: "Error"; message: string };
 
 /**
  * What the app says about itself.
@@ -30,12 +25,49 @@ export interface About {
     version: string;
 }
 
-/**
- * Why a greeting could not be created.
- *
- * Serialised with a `_tag` field so the frontend can use it as an Effect error unchanged.
- */
-export type GreetError = { _tag: "EmptyName" } | { _tag: "NameTooLong"; max: number };
+export interface Entry {
+    id: string;
+    at: number;
+    text: string;
+}
+
+export interface Report {
+    added: number;
+    trackers: number;
+    duplicates: number;
+    skipped: number;
+    converted: number;
+}
+
+export interface Series {
+    tracker: Tracker;
+    days: number[];
+    counts: number[];
+}
+
+export interface Span {
+    id: string;
+    tag: string;
+    start: number;
+    end: number;
+}
+
+export interface Tracker {
+    tag: string;
+    label: string;
+    emoji: string;
+    kind: Kind;
+    unit: string;
+    min: number;
+    max: number;
+    step: number;
+    picks: string[];
+    board: string;
+    mean: boolean;
+    started: number;
+}
+
+export type Kind = "Count" | "Number" | "Scale" | "Timer" | "Choice" | "Note";
 
 
 /**
@@ -44,9 +76,9 @@ export type GreetError = { _tag: "EmptyName" } | { _tag: "NameTooLong"; max: num
 export function about(): About;
 
 /**
- * See `app_core::greet`.
+ * See `app_core::journal`.
  */
-export function greet(name: string): GreetOutcome;
+export function journal(saved: string, action: Action, days: Float64Array | number[]): JournalView;
 
 /**
  * Runs once, when the module loads. Panics and logs go to the browser's console.
@@ -58,14 +90,14 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly about: () => [number, number, number];
-    readonly greet: (a: number, b: number) => [number, number, number];
+    readonly journal: (a: number, b: number, c: any, d: number, e: number) => [number, number, number];
     readonly start: () => void;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

@@ -24,21 +24,3 @@ it.effect("treats IPC failures as defects", () =>
     expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
   }),
 );
-
-// #region example
-const greet = Backend.use((backend) => backend.greet("Ada")).pipe(Effect.provide(TauriBackend));
-
-it.effect("passes arguments to the Rust command", () =>
-  Effect.gen(function* () {
-    mockIPC((command, args) => ({ message: `${command} ${JSON.stringify(args)}` }));
-    expect(yield* greet).toEqual({ message: 'greet {"name":"Ada"}' });
-  }),
-);
-
-it.effect("exposes errors from the command", () =>
-  Effect.gen(function* () {
-    mockIPC(() => Promise.reject({ _tag: "EmptyName" }));
-    expect(yield* Effect.flip(greet)).toEqual({ _tag: "EmptyName" });
-  }),
-);
-// #endregion example

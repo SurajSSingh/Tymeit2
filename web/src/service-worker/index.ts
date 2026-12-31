@@ -4,18 +4,21 @@ declare const FILES: readonly string[];
 declare const VERSION: string;
 
 // Each build gets its own cache. A new version takes over once every window of the old one closes.
-const CACHE = `app-${VERSION}`;
-const SHELL = "/";
-const files = new Set(FILES);
+const SHELL = self.registration.scope;
+const prefix = `tymeit:${SHELL}:`;
+const CACHE = prefix + VERSION;
+const files = new Set(FILES.map((file) => new URL(file, SHELL).href));
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...FILES])));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...files])));
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const outdated = (await caches.keys()).filter((key) => key !== CACHE);
+      const outdated = (await caches.keys()).filter(
+        (key) => key.startsWith(prefix) && key !== CACHE,
+      );
       await Promise.all(outdated.map((key) => caches.delete(key)));
       await self.clients.claim();
     })(),
@@ -31,8 +34,8 @@ self.addEventListener("fetch", (event) => {
   // Every page is the same shell, so all of them open offline.
   if (request.mode === "navigate") {
     event.respondWith(fromCache(SHELL, request));
-  } else if (files.has(url.pathname)) {
-    event.respondWith(fromCache(url.pathname, request));
+  } else if (files.has(url.href)) {
+    event.respondWith(fromCache(url.href, request));
   }
 });
 
