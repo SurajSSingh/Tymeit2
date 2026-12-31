@@ -1,0 +1,32 @@
+# Dependencies and build output
+node_modules/
+target/
+.svelte-kit/
+/web/build/
+/crates/desktop/gen/
+.vite-hooks/_/
+.vitest/
+.playwright/
+.screenshots/
+.logs/
+coverage/
+.fallow/
+mutants.out*/
+# archgate writes its types next to `docs/decisions` too, where they are committed for the linter.
+/.archgate/rules.d.ts
+
+# direnv, for people who use Nix
+.envrc
+.direnv/
+
+# Local environment
+.env
+.env.*
+!.env.example
+!.env.schema
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+*.snap.new

@@ -1,0 +1,28 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # Also once a draft is ready, because it may be less complete until then.
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Finds out what a pull request changes by comparing it with `main`.
+          fetch-depth: 0
+      # Installs OpenSpec and archgate.
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version-file: .node-version
+          cache: true
+      - run: vp run docs:check
+        env:
+          DOCS_COMPLETE: ${{ !github.event.pull_request.draft }}

@@ -1,0 +1,48 @@
+# https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+all-features = true
+
+[advisories]
+# Only fail on unmaintained crates we depend on directly; Tauri's GTK 3 bindings are unmaintained.
+unmaintained = "workspace"
+ignore = [
+  { id = "RUSTSEC-2026-0724", reason = "tauri-plugin-notification needs zbus 5, which has no fix. Another program of the same user could stop the notifications of the app, nothing else. Remove this once the plugin uses zbus 6" },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+# Which crates may depend on these directly. See the table in AGENTS.md.
+deny = [
+  { crate = "tauri", reason = "only the desktop app may use Tauri; if this is a new plugin, add it here", wrappers = [
+    "app-desktop",
+    "tauri-plugin-fs",
+    "tauri-plugin-http",
+    "tauri-plugin-mcp-bridge",
+    "tauri-plugin-notification",
+    "tauri-specta",
+    "tauri-specta-pin",
+  ] },
+  { crate = "app-storage", reason = "the core and the browser have no files; the CLI may be added here", wrappers = [
+    "app-desktop",
+  ] },
+]
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

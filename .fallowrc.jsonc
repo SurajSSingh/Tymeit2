@@ -1,0 +1,64 @@
+// Finds unused code, copies, overly complex functions and imports that cross a boundary below.
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  // Run by archgate, and by `mask dev`.
+  "entry": ["docs/decisions/*.rules.ts", "web/scripts/log.ts"],
+  "ignorePatterns": [
+    "scripts/eject/**", // #template
+    "web/src/lib/platform/web/wasm/**",
+  ],
+  "ignoreFindings": [
+    // Used by the shadcn-svelte components that you add, and so is `tailwind-variants`.
+    "web/src/lib/utils.ts",
+    // Generated from `.env.schema`, whether used or not.
+    "web/src/lib/platform/env.ts",
+  ],
+  // Generated for every command, whether used or not.
+  "ignoreExports": [{ "file": "web/src/lib/platform/tauri/bindings.ts", "exports": ["*"] }],
+  "ignoreDependencies": [
+    "tailwind-variants",
+    // For component tests, which a new project does not have yet.
+    "@testing-library/user-event",
+  ],
+  "boundaries": {
+    // Files belong to the first zone that matches.
+    "zones": [
+      {
+        "name": "testing",
+        "patterns": ["web/src/**/*.test.ts", "web/src/lib/testing/**", "web/src/lib/mocks/**"],
+      },
+      { "name": "tauri", "patterns": ["web/src/lib/platform/tauri/**"] },
+      { "name": "web", "patterns": ["web/src/lib/platform/web/**"] },
+      { "name": "choice", "patterns": ["web/src/lib/platform/index.ts"] },
+      { "name": "platform", "patterns": ["web/src/lib/platform/**"] },
+      { "name": "app", "patterns": ["web/src/*.{svelte,ts}"] },
+      { "name": "features", "patterns": ["web/src/lib/**"] },
+    ],
+    // Zones may import themselves and what is listed. `testing` has no rule, so it may import all.
+    "rules": [
+      // Types of what only the desktop app can do come from Rust, like all others.
+      { "from": "platform", "allow": [], "allowTypeOnly": ["tauri"] },
+      { "from": "tauri", "allow": ["platform"] },
+      { "from": "web", "allow": ["platform"] },
+      { "from": "choice", "allow": ["platform", "tauri", "web"] },
+      { "from": "features", "allow": ["platform"] },
+      { "from": "app", "allow": ["features", "platform", "choice", "testing"] },
+    ],
+  },
+  "health": {
+    // Off, because it asks for a test for every function with some branches.
+    "maxCrap": 0,
+  },
+  "rules": {
+    "low-signal-tests": "error",
+    "test-only-exports": "error",
+    "unused-dev-dependencies": "error",
+  },
+  "overrides": [
+    {
+      // State that components get from a context. Fallow does not see what they use of it.
+      "files": ["web/src/lib/**/*.svelte.ts"],
+      "rules": { "unused-class-members": "off" },
+    },
+  ],
+}

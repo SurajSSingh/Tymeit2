@@ -1,0 +1,43 @@
+name: Setup
+
+# Proves that `mise.toml` sets up a new computer, and that the commands in `maskfile.md` work there.
+# The other workflows call the tools directly: Mask reports success for a command that was killed, for
+# example because memory ran out. They also run the same checks, so a pull request only needs this one
+# if it changes what sets up the computer.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .env.schema
+      - .github/workflows/setup.yml
+      - .node-version
+      - fence.jsonc
+      - maskfile.md
+      - mise.toml
+      - package.json
+      - rust-toolchain.toml
+      - scripts/**
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          bootstrap: true
+          bootstrap_args: --yes
+      - uses: Swatinem/rust-cache@v2
+      - run: mask check
+      - run: mask test
+      - run: mask sql --check
+      # Ubuntu forbids the private networks that the sandbox needs, unless told otherwise.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: mask sandbox
