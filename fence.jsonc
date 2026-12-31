@@ -45,6 +45,10 @@
       // Toolchains and browsers for tests
       "static.rust-lang.org",
       "cdn.playwright.dev",
+
+      // Other documentation
+      "skeleton.dev",
+      "*.skeleton.dev",
     ],
   },
   "filesystem": {
