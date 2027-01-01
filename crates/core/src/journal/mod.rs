@@ -1,6 +1,11 @@
 //! The persisted journal is also the portable backup. Derived totals never go on disk.
 
+mod followups;
 mod import;
+mod patterns;
+
+use followups::{Answer, Question, TimerEvent};
+use patterns::{QuestionLink, Suggestion};
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +22,11 @@ pub enum Action {
     Import {
         /// Original file text.
         file: String,
+    },
+    /// Append selected links to the import candidate in a single revision.
+    LinkQuestions {
+        /// Timer and tracker pairs chosen in the preview.
+        links: Vec<QuestionLink>,
     },
     /// Add a note.
     Add(Entry),
@@ -35,6 +45,17 @@ pub enum Action {
     Remove {
         /// Tracker name.
         tag: String,
+    },
+    /// Offer the starter questions in an existing journal.
+    SetupTimers,
+    /// Append answers to a completed timer entry.
+    Answer {
+        /// The timer that was stopped.
+        tag: String,
+        /// The stop entry.
+        id: String,
+        /// Only fields the person filled in.
+        answers: Vec<Answer>,
     },
     /// Start or finish timing.
     Timer {
@@ -85,6 +106,8 @@ pub struct Tracker {
     board: String,
     mean: bool,
     started: f64,
+    #[serde(default)]
+    after: Vec<Question>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -106,6 +129,9 @@ pub struct Report {
     duplicates: u32,
     skipped: u32,
     converted: u32,
+    surveys: Vec<String>,
+    suggestions: Vec<Suggestion>,
+    questions: Vec<Question>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -134,7 +160,7 @@ pub enum JournalView {
         series: Vec<Series>,
         /// Timer intervals derived from completed entries.
         spans: Vec<Span>,
-        /// Import counts.
+        /// Import details and questions triggered by this action.
         report: Report,
     },
     /// The existing journal should remain unchanged.
@@ -208,6 +234,7 @@ impl Journal {
                 return Err("Duplicate tracker in journal.");
             }
         }
+        data.check_questions()?;
         let mut ids = BTreeSet::new();
         for e in &data.entries {
             e.check()?;
@@ -234,14 +261,14 @@ impl Journal {
         Ok(())
     }
 
-    fn timer(&mut self, tag: &str, at: f64, id: String) -> Check<()> {
+    fn timer(&mut self, tag: &str, at: f64, id: String) -> Check<TimerEvent> {
         let t = self.tracker(tag)?;
         if t.kind != Kind::Timer || !valid_time(at) {
             return Err("Invalid timer.");
         }
         if t.started == 0.0 {
             t.started = at;
-            return Ok(());
+            return Ok(TimerEvent::Started);
         }
         if at < t.started {
             return Err("Stop time precedes the start.");
@@ -252,13 +279,17 @@ impl Journal {
             id,
             at,
             text: format!("#{tag}({seconds})"),
-        })
+        })?;
+        Ok(TimerEvent::Stopped)
     }
 
     fn apply(&mut self, action: Action) -> Check<Report> {
+        let mut report = Report::default();
         match action {
             Action::Open => (),
+            Action::SetupTimers => return self.setup_timers(),
             Action::Import { file } => return self.merge(&file),
+            Action::LinkQuestions { links } => self.link_questions(links)?,
             Action::Add(e) => self.add(e)?,
             Action::Edit(e) => {
                 e.check()?;
@@ -283,17 +314,27 @@ impl Journal {
                 if old.started != 0.0 {
                     return Err("Stop this timer before editing it.");
                 }
+                let unlink =
+                    (old.kind != Kind::Timer && t.kind == Kind::Timer).then(|| t.tag.clone());
                 *old = t;
+                if let Some(tag) = unlink {
+                    self.unlink(&tag);
+                }
             }
             Action::Remove { tag } => {
                 if self.tracker(&tag)?.started != 0.0 {
                     return Err("Stop this timer before removing it.");
                 }
+                self.unlink(&tag);
                 self.trackers.retain(|t| t.tag != tag);
             }
-            Action::Timer { tag, at, id } => self.timer(&tag, at, id)?,
+            Action::Answer { tag, id, answers } => self.answer(&tag, &id, &answers)?,
+            Action::Timer { tag, at, id } => {
+                let event = self.timer(&tag, at, id)?;
+                report.questions = self.tracker(&tag)?.questions_for(event).to_vec();
+            }
         }
-        Ok(Report::default())
+        Ok(report)
     }
 }
 
@@ -420,6 +461,7 @@ fn run(saved: &str, action: Action, days: &[f64]) -> Check<JournalView> {
         data.trackers.clear();
     }
     let report = data.apply(action)?;
+    data.check_questions()?;
     data.entries.sort_by(|a, b| b.at.total_cmp(&a.at));
     let saved = serde_json::to_string(&data).map_err(|_error| "Could not prepare a backup.")?;
     let spans = spans(&data.entries, &data.trackers);
@@ -512,6 +554,251 @@ mod tests {
             json!({"type":"Import","file":rows.to_string()}),
         );
         assert_eq!(saved(&result), saved(&again));
+    }
+
+    fn stopped(tag: &str) -> Value {
+        let start = request("", json!({"type":"Timer","tag":tag,"at":1000,"id":"start"}));
+        request(
+            saved(&start),
+            json!({"type":"Timer","tag":tag,"at":901_000,"id":"stop"}),
+        )
+    }
+
+    fn tracker<'a>(view: &'a Value, tag: &str) -> &'a Value {
+        view["series"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["tracker"]["tag"] == tag)
+            .unwrap()
+    }
+
+    fn fails(state: &Value, action: Value) {
+        assert!(matches!(
+            journal(saved(state), serde_json::from_value(action).unwrap(), []),
+            JournalView::Error { .. }
+        ));
+    }
+
+    #[test]
+    fn skip_keeps_time_and_answers_do_not_move_the_stop() {
+        let meal = stopped("eating");
+        let skipped = request(saved(&meal), json!({"type":"Open"}));
+        assert_eq!(
+            skipped["entries"],
+            json!([{"id":"stop","at":901_000.0,"text":"#eating(900)"}])
+        );
+        assert_eq!(tracker(&skipped, "food")["counts"][0], 0);
+        let sleep = stopped("sleep");
+        let answer = json!({"type":"Answer","id":"stop","tag":"sleep","answers":[{"tag":"rested","value":"4"}]});
+        let result = request(saved(&sleep), answer.clone());
+        assert_eq!(result["spans"], sleep["spans"]);
+        assert_eq!(result["entries"][0]["text"], "#sleep(900) #rested(4)");
+        assert_eq!(tracker(&result, "groggy")["counts"][0], 0);
+        assert_eq!(tracker(&result, "rested")["days"][0], 4.0);
+        fails(&result, answer);
+        let restored = request("", json!({"type":"Import","file":saved(&result)}));
+        assert_eq!(saved(&restored), saved(&result));
+        let removed = request(saved(&result), json!({"type":"Remove","tag":"rested"}));
+        assert_eq!(removed["entries"], result["entries"]);
+        assert_eq!(
+            tracker(&removed, "sleep")["tracker"]["after"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let mut edit = tracker(&removed, "groggy")["tracker"].clone();
+        edit["type"] = json!("Update");
+        edit["kind"] = json!("Timer");
+        let changed = request(saved(&removed), edit);
+        assert_eq!(tracker(&changed, "sleep")["tracker"]["after"], json!([]));
+    }
+
+    #[test]
+    fn only_explicit_valid_linked_answers_are_accepted() {
+        let sleep = stopped("sleep");
+        for (tag, value) in [
+            ("energy", "3"),
+            ("rested", ""),
+            ("rested", "2.5"),
+            ("rested", "6"),
+            ("rested", "NaN"),
+        ] {
+            fails(
+                &sleep,
+                json!({"type":"Answer","id":"stop","tag":"sleep","answers":[{"tag":tag,"value":value}]}),
+            );
+        }
+        let mut edit = tracker(&sleep, "sleep")["tracker"].clone();
+        edit["type"] = json!("Update");
+        for target in ["sleep", "missing", "groggy"] {
+            edit["after"][1]["tag"] = json!(target);
+            fails(&sleep, edit.clone());
+        }
+        let done = request(
+            saved(&stopped("exercise")),
+            json!({"type":"Answer","tag":"exercise","id":"stop",
+          "answers":[{"tag":"activity","value":"Hill walk"},{"tag":"effort","value":"3"}]}),
+        );
+        assert_eq!(
+            done["entries"][0]["text"],
+            "#exercise(900) #activity Hill walk #effort(3)"
+        );
+    }
+
+    #[test]
+    fn morning_survey_uses_one_timer_and_preserves_local_settings() {
+        let backup = json!({"type":"Import","file":json!({"version":"6.1","files":{
+            "data/books/2023-11-1":[{"_id":"wake","note":"#sleep(3600)","end":"2023-11-14T23:13:20.456+01:00"}],
+            "data/books/2023-11-1_last":"2023-11-14T22:13:20.456Z",
+            "trackers.json":{
+                "sleep":{"type":"timer"},"work":{"type":"timer"},"mood":{"type":"range"},"energy":{"type":"range"},
+                "survey":{"type":"note","note":"#sleep #mood #energy #Mood #unknown"},
+                "ambiguous":{"type":"note","note":"#work #sleep #mood"}
+            }
+        }}).to_string()});
+        let preview = request("", backup.clone());
+        assert_eq!(preview["entries"][0]["at"], 1_700_000_000_456.0);
+        assert_eq!(preview["report"]["skipped"], 0);
+        assert_eq!(preview["report"]["surveys"], json!(["sleep"]));
+        assert_eq!(
+            tracker(&preview, "sleep")["tracker"]["after"],
+            json!([{"tag":"mood","prompt":""},{"tag":"energy","prompt":""}])
+        );
+        let local = stopped("sleep");
+        let merged = request(saved(&local), backup.clone());
+        assert_eq!(
+            tracker(&merged, "sleep")["tracker"],
+            tracker(&local, "sleep")["tracker"]
+        );
+        assert_eq!(merged["report"]["surveys"], json!([]));
+        assert_eq!(saved(&request(saved(&merged), backup)), saved(&merged));
+    }
+
+    #[test]
+    fn starter_setup_fills_gaps_and_leaves_local_routines_alone() {
+        let backup = json!({"events":[{"end":1_700_000_000,"note":"Lunch"}],"trackers":{
+            "sleep":{"type":"timer"},"energy":{"type":"range"},
+            "routine":{"type":"note","note":"#sleep #energy"},
+            "exercise":{"type":"timer","started":1_700_000_000},
+            "activity":{"type":"timer"}
+        }});
+        let old = request("", json!({"type":"Import","file":backup.to_string()}));
+        let setup = json!({"type":"SetupTimers"});
+        let added = request(saved(&old), setup.clone());
+        assert_eq!(added["entries"], old["entries"]);
+        assert_eq!(tracker(&added, "sleep"), tracker(&old, "sleep"));
+        assert_eq!(tracker(&added, "exercise"), tracker(&old, "exercise"));
+        assert_eq!(
+            tracker(&added, "eating")["tracker"]["after"][0]["tag"],
+            "food"
+        );
+        assert_eq!(tracker(&added, "food")["tracker"]["kind"], "Note");
+        assert_eq!(added["report"]["surveys"], json!(["eating"]));
+        let stop = request(
+            saved(&added),
+            json!({"type":"Timer","tag":"exercise","at":1_700_001_000_000_u64,"id":"stop"}),
+        );
+        let next = request(saved(&stop), setup.clone());
+        assert_eq!(next["report"]["surveys"], json!(["exercise"]));
+        assert_eq!(
+            tracker(&next, "exercise")["tracker"]["after"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(tracker(&next, "activity")["tracker"]["kind"], "Timer");
+        assert_eq!(saved(&request(saved(&next), setup)), saved(&next));
+    }
+
+    #[test]
+    fn repeated_routines_use_distinct_stops_and_eligible_tags() {
+        let first = json!({"_id":"a","end":1_700_000_000,"note":"#sleep(3600) #mood #MOOD #rested(1) #rested(2) #auto #routine"});
+        let file = json!({"version":"6.1","files":{
+            "trackers.json":{"sleep":{"type":"timer","include":"#auto"},"mood":{"type":"range"},
+              "rested":{"type":"range"},"auto":{"type":"tick"},"routine":{"type":"note","note":"#mood"}},
+            "books/a":[first,first],
+            "books/b":[
+              {"_id":"b","end":1_700_001_000,"note":"#sleep(7:45) #auto #routine"},
+              {"_id":"c","end":1_700_001_180,"note":"#mood(3) #unknown"},
+              {"_id":"d","end":1_700_001_181,"note":"#rested(4)"},
+              {"_id":"e","end":1_700_002_000,"note":"#sleep(600)"}
+            ]
+        }});
+        let import = json!({"type":"Import","file":file.to_string()});
+        let preview = request("", import.clone());
+        let link = json!({"timer":"sleep","tag":"mood"});
+        assert_eq!(
+            preview["report"]["suggestions"],
+            json!([{"link":link,"together":2,"stops":3}])
+        );
+        assert_eq!(tracker(&preview, "sleep")["tracker"]["after"], json!([]));
+        let repeat = request(saved(&preview), import.clone());
+        assert_eq!(repeat["report"]["added"], 0);
+        assert_eq!(
+            repeat["report"]["suggestions"],
+            preview["report"]["suggestions"]
+        );
+        let accepted = request(
+            saved(&repeat),
+            json!({"type":"LinkQuestions","links":[link]}),
+        );
+        let merged = request(saved(&accepted), import);
+        assert_eq!(merged["report"]["suggestions"], json!([]));
+        assert_eq!(merged["entries"], preview["entries"]);
+        assert_eq!(saved(&merged), saved(&accepted));
+        let edited = request(
+            saved(&preview),
+            json!({"type":"Edit","id":"nomie:a","at":1_700_000_000_000_u64,"text":"#sleep(3600)"}),
+        );
+        let updated = request(
+            saved(&edited),
+            json!({"type":"Import","file":file.to_string()}),
+        );
+        assert_eq!(updated["report"]["suggestions"], json!([]));
+    }
+
+    #[test]
+    fn separate_notes_require_one_matching_stop() {
+        for extra in ["#walk(30)", "#sleep(40) #walk(10)"] {
+            let file = json!({"trackers":{"walk":{"type":"timer"},"sleep":{"type":"timer"},"mood":{"type":"range"}},
+            "events":[{"end":1_700_000_100,"note":"#sleep(5) #mood(1)"},
+                      {"end":1_700_000_800,"note":"#mood(2)"},
+                      {"end":1_700_000_790,"note":extra},
+                      {"end":1_700_000_700,"note":"#sleep(30)"}]});
+            let view = request("", json!({"type":"Import","file":file.to_string()}));
+            assert_eq!(view["report"]["suggestions"], json!([]));
+        }
+    }
+
+    #[test]
+    fn new_links_append_once_and_only_fire_on_stop() {
+        let original = request("", json!({"type":"Open"}));
+        let link = json!({"timer":"sleep","tag":"energy"});
+        let action = json!({"type":"LinkQuestions","links":[link]});
+        let updated = request(saved(&original), action.clone());
+        fails(&updated, action);
+        fails(
+            &original,
+            json!({"type":"LinkQuestions","links":[link,{"timer":"sleep","tag":"focus"}]}),
+        );
+        let start = request(
+            saved(&updated),
+            json!({"type":"Timer","tag":"sleep","at":1000,"id":"start"}),
+        );
+        assert_eq!(start["report"]["questions"], json!([]));
+        let stop = request(
+            saved(&start),
+            json!({"type":"Timer","tag":"sleep","at":2000,"id":"stop"}),
+        );
+        let mut expected = tracker(&original, "sleep")["tracker"]["after"].clone();
+        expected
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"tag":"energy","prompt":""}));
+        assert_eq!(stop["report"]["questions"], expected);
     }
 
     #[test]

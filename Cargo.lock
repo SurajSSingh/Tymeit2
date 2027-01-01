@@ -111,6 +111,7 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+ "time",
  "tracing",
  "tsify",
  "wasm-bindgen",

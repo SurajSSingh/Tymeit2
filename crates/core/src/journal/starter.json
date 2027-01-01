@@ -55,7 +55,17 @@
       "step": 1,
       "mean": false,
       "picks": [],
-      "started": 0
+      "started": 0,
+      "after": [
+        {
+          "tag": "groggy",
+          "prompt": "How groggy do you feel?"
+        },
+        {
+          "tag": "rested",
+          "prompt": "How rested do you feel?"
+        }
+      ]
     },
     {
       "tag": "exercise",
@@ -69,7 +79,37 @@
       "step": 1,
       "mean": false,
       "picks": [],
-      "started": 0
+      "started": 0,
+      "after": [
+        {
+          "tag": "activity",
+          "prompt": "What did you do?"
+        },
+        {
+          "tag": "effort",
+          "prompt": "How hard was it?"
+        }
+      ]
+    },
+    {
+      "tag": "eating",
+      "label": "Eating",
+      "emoji": "🍽️",
+      "kind": "Timer",
+      "unit": "",
+      "board": "Health",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "mean": false,
+      "picks": [],
+      "started": 0,
+      "after": [
+        {
+          "tag": "food",
+          "prompt": "What did you eat?"
+        }
+      ]
     },
     {
       "tag": "focus",
@@ -162,6 +202,76 @@
       "kind": "Count",
       "unit": "done",
       "board": "Productivity",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "mean": false,
+      "picks": [],
+      "started": 0
+    },
+    {
+      "tag": "groggy",
+      "label": "Groggy",
+      "emoji": "🥱",
+      "kind": "Scale",
+      "unit": "",
+      "board": "Wellness",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "mean": true,
+      "picks": [],
+      "started": 0
+    },
+    {
+      "tag": "rested",
+      "label": "Rested",
+      "emoji": "🔋",
+      "kind": "Scale",
+      "unit": "",
+      "board": "Wellness",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "mean": true,
+      "picks": [],
+      "started": 0
+    },
+    {
+      "tag": "activity",
+      "label": "Activity",
+      "emoji": "🏋️",
+      "kind": "Note",
+      "unit": "",
+      "board": "Health",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "mean": false,
+      "picks": [],
+      "started": 0
+    },
+    {
+      "tag": "effort",
+      "label": "Effort",
+      "emoji": "💪",
+      "kind": "Scale",
+      "unit": "",
+      "board": "Health",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "mean": true,
+      "picks": [],
+      "started": 0
+    },
+    {
+      "tag": "food",
+      "label": "Food",
+      "emoji": "🥗",
+      "kind": "Note",
+      "unit": "",
+      "board": "Health",
       "min": 1,
       "max": 5,
       "step": 1,

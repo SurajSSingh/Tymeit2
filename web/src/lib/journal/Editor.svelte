@@ -1,5 +1,6 @@
 <script lang="ts">
   import Backup from "#lib/journal/Backup.svelte";
+  import FollowUp from "#lib/journal/FollowUp.svelte";
   import LogForm from "#lib/journal/LogForm.svelte";
   import Modal from "#lib/journal/Modal.svelte";
   import TrackerForm from "#lib/journal/TrackerForm.svelte";
@@ -17,6 +18,14 @@
 {#if panel.kind === "backup"}
   <Modal title={journal.preview ? "Review import" : "Import backup"} {close} error={journal.error}>
     <Backup {journal} {close} {complete} />
+  </Modal>
+{:else if panel.kind === "followup"}
+  <Modal
+    title={panel.timer.emoji + " " + panel.timer.label + " check-in"}
+    {close}
+    error={journal.error}
+  >
+    <FollowUp {journal} timer={panel.timer} id={panel.id} at={panel.at} {close} />
   </Modal>
 {:else if panel.kind === "tracker"}
   <Modal title={panel.tracker ? "Edit tracker" : "Add tracker"} {close} error={journal.error}>

@@ -4,6 +4,7 @@
 
   import type { Tracker } from "../platform/backend.ts";
   import type { Journal } from "./journal.svelte.ts";
+  import Questions from "./Questions.svelte";
   let {
     journal,
     initial,
@@ -25,13 +26,15 @@
   };
   let t = $state({ ...untrack(() => initial ?? defaults) });
   let choices = $state(untrack(() => t.picks.join(", ")));
+  let questions = $state(untrack(() => structuredClone(initial?.after ?? [])));
   let removing = $state(false);
   async function save() {
     const picks = choices
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (await journal.run({ ...t, picks, type: initial ? "Update" : "Create" })) close();
+    const after = t.kind === "Timer" ? $state.snapshot(questions) : [];
+    if (await journal.run({ ...t, after, picks, type: initial ? "Update" : "Create" })) close();
   }
 </script>
 
@@ -94,6 +97,8 @@
         Step<input class="field" type="number" step="any" required bind:value={t.step} />
       </label>
     </div>
+  {:else if t.kind === "Timer"}
+    <Questions {journal} bind:questions exclude={t.tag} />
   {:else if t.kind === "Choice"}
     <label>Choices, separated by commas<input class="field" required bind:value={choices} /></label>
   {:else if t.kind === "Count" || t.kind === "Number"}

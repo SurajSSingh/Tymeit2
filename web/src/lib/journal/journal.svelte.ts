@@ -60,18 +60,22 @@ export class Journal {
     return true;
   }
 
-  async run(action: Action | "confirm", day = this.day) {
+  async run(action: Action, day = this.day) {
     if (this.busy) return false;
     this.busy = true;
     this.error = "";
     try {
-      if (action === "confirm") return this.preview ? await this.commit(this.preview) : false;
+      if (action.type === "LinkQuestions" && action.links.length === 0) {
+        return this.preview ? await this.commit(this.preview) : false;
+      }
       if (action.type === "Open") {
         const store = await this.runtime.runPromise(KeyValueStore.KeyValueStore);
         this.saved = (await this.runtime.runPromise(store.get(key))) ?? "";
       }
+      const source = action.type === "LinkQuestions" ? this.preview?.saved : this.saved;
+      if (source === undefined) return false;
       const result = await this.runtime.runPromise(
-        Backend.use((b) => b.journal(this.saved, action, week(day))),
+        Backend.use((b) => b.journal(source, action, week(day))),
       );
       if (result.status === "Error") {
         this.error = result.message;
@@ -81,7 +85,11 @@ export class Journal {
         this.preview = result;
         return true;
       }
-      if (action.type === "Open") {
+      // A no-op setup leaves a fresh journal eligible for first import.
+      if (
+        action.type === "Open" ||
+        (action.type === "SetupTimers" && result.report.surveys.length === 0)
+      ) {
         this.day = day;
         this.view = result;
         return true;

@@ -75,9 +75,13 @@
       return;
     }
     if (t.kind === "Timer" && current) {
-      if (
-        await journal.run({ type: "Timer", tag: t.tag, id: crypto.randomUUID(), at: Date.now() })
-      ) {
+      const id = crypto.randomUUID();
+      const at = Date.now();
+      if (!(await journal.run({ type: "Timer", tag: t.tag, id, at }))) return;
+      if (journal.view?.report.questions.length) {
+        notice = "";
+        panel = { kind: "followup", timer: t, id, at };
+      } else {
         notify(t.label + (t.started ? " saved" : " started"));
       }
       return;
@@ -86,6 +90,16 @@
   }
   function edit(entry: Entry) {
     panel = { kind: "log", entry, at: entry.at };
+  }
+  async function setupTimers() {
+    if (await journal.run({ type: "SetupTimers" })) {
+      const tags = journal.view?.report.surveys ?? [];
+      notify(
+        tags.length > 0
+          ? "Added questions for " + tags.map((tag) => "#" + tag).join(", ")
+          : "No new questions to add",
+      );
+    }
   }
   function backup() {
     const url = URL.createObjectURL(
@@ -165,14 +179,30 @@
               </div>
             </section>
             <section class="panel mt-4 grid gap-3 p-6">
+              <h3 class="text-xl font-bold">Timer questions</h3>
+              <p class="max-w-xl">
+                Add Sleep, Exercise and Eating with questions about rest, activity and food. This
+                adds missing trackers and skips running timers, incompatible tags and timers that
+                already have questions.
+              </p>
+              <button
+                class="btn new justify-self-start"
+                disabled={journal.busy}
+                onclick={() => void setupTimers()}
+              >
+                Add starter questions
+              </button>
+            </section>
+            <section class="panel mt-4 grid gap-3 p-6">
               <h3 class="text-xl font-bold">Quick notes</h3>
               <p>
                 Write <strong>Lunch #water(2) @sam +work</strong> to log two glasses and remember the
                 person and context. Search any of these in Timeline.
               </p>
               <p>
-                Tap a timer to start or stop it. Durations are saved in seconds. Select an earlier
-                day to fill in a missed entry.
+                Tap a timer to start or stop it. Open its ⋮ menu and choose “After stopping” to add
+                questions. Create any trackers you need first. Skipping keeps the time. Select an
+                earlier day to fill in a missed entry.
               </p>
             </section>
           {/if}

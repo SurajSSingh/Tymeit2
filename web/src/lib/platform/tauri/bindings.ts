@@ -7,7 +7,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	about: (options?: InvokeOptions) => __TAURI_INVOKE<About>("about", undefined, options),
-	journal: (saved: string, action: Action, days: (number | null)[], options?: InvokeOptions) => __TAURI_INVOKE<JournalView>("journal", { saved, action, days }, options),
+	journal: (saved: string, action: Action_Deserialize, days: (number | null)[], options?: InvokeOptions) => __TAURI_INVOKE<JournalView_Serialize>("journal", { saved, action, days }, options),
 	storageGet: (key: string, options?: InvokeOptions) => typedError<string | null, StorageError>(__TAURI_INVOKE("storage_get", { key }, options)),
 	storageSet: (key: string, value: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_set", { key, value }, options)),
 	storageRemove: (key: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_remove", { key }, options)),
@@ -59,13 +59,20 @@ export type About = {
 };
 
 /**  A single request against a saved journal. All timestamps are epoch milliseconds. */
-export type Action = 
+export type Action = Action_Serialize | Action_Deserialize;
+
+/**  A single request against a saved journal. All timestamps are epoch milliseconds. */
+export type Action_Deserialize = 
 /**  Read the selected week. */
-({ type: "Open" }) & { at?: never; file?: never; id?: never; tag?: never } | 
+({ type: "Open" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
 /**  Merge a backup into a copy. */
 ({ type: "Import"; 
 /**  Original file text. */
-file: string }) & { at?: never; id?: never; tag?: never } | 
+file: string }) & { answers?: never; at?: never; id?: never; links?: never; tag?: never } | 
+/**  Append selected links to the import candidate in a single revision. */
+({ type: "LinkQuestions"; 
+/**  Timer and tracker pairs chosen in the preview. */
+links: QuestionLink[] }) & { answers?: never; at?: never; file?: never; id?: never; tag?: never } | 
 /**  Add a note. */
 {
 	type: "Add",
@@ -77,19 +84,29 @@ file: string }) & { at?: never; id?: never; tag?: never } |
 /**  Remove a note. */
 ({ type: "Delete"; 
 /**  Note identifier. */
-id: string }) & { at?: never; file?: never; tag?: never } | 
+id: string }) & { answers?: never; at?: never; file?: never; links?: never; tag?: never } | 
 /**  Create a tag. */
 {
 	type: "Create",
-} & Tracker | 
+} & Tracker_Deserialize | 
 /**  Update settings under the same tag. */
 {
 	type: "Update",
-} & Tracker | 
+} & Tracker_Deserialize | 
 /**  Remove a tile, leaving notes untouched. */
 ({ type: "Remove"; 
 /**  Tracker name. */
-tag: string }) & { at?: never; file?: never; id?: never } | 
+tag: string }) & { answers?: never; at?: never; file?: never; id?: never; links?: never } | 
+/**  Offer the starter questions in an existing journal. */
+({ type: "SetupTimers" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
+/**  Append answers to a completed timer entry. */
+({ type: "Answer"; 
+/**  The timer that was stopped. */
+tag: string; 
+/**  The stop entry. */
+id: string; 
+/**  Only fields the person filled in. */
+answers: Answer[] }) & { at?: never; file?: never; links?: never } | 
 /**  Start or finish timing. */
 ({ type: "Timer"; 
 /**  Timer name. */
@@ -97,7 +114,67 @@ tag: string;
 /**  Time of tap. */
 at: number | null; 
 /**  Identity of the resulting note. */
-id: string }) & { file?: never };
+id: string }) & { answers?: never; file?: never; links?: never };
+
+/**  A single request against a saved journal. All timestamps are epoch milliseconds. */
+export type Action_Serialize = 
+/**  Read the selected week. */
+({ type: "Open" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
+/**  Merge a backup into a copy. */
+({ type: "Import"; 
+/**  Original file text. */
+file: string }) & { answers?: never; at?: never; id?: never; links?: never; tag?: never } | 
+/**  Append selected links to the import candidate in a single revision. */
+({ type: "LinkQuestions"; 
+/**  Timer and tracker pairs chosen in the preview. */
+links: QuestionLink[] }) & { answers?: never; at?: never; file?: never; id?: never; tag?: never } | 
+/**  Add a note. */
+{
+	type: "Add",
+} & Entry | 
+/**  Correct a note without changing its identity. */
+{
+	type: "Edit",
+} & Entry | 
+/**  Remove a note. */
+({ type: "Delete"; 
+/**  Note identifier. */
+id: string }) & { answers?: never; at?: never; file?: never; links?: never; tag?: never } | 
+/**  Create a tag. */
+{
+	type: "Create",
+} & Tracker_Serialize | 
+/**  Update settings under the same tag. */
+{
+	type: "Update",
+} & Tracker_Serialize | 
+/**  Remove a tile, leaving notes untouched. */
+({ type: "Remove"; 
+/**  Tracker name. */
+tag: string }) & { answers?: never; at?: never; file?: never; id?: never; links?: never } | 
+/**  Offer the starter questions in an existing journal. */
+({ type: "SetupTimers" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
+/**  Append answers to a completed timer entry. */
+({ type: "Answer"; 
+/**  The timer that was stopped. */
+tag: string; 
+/**  The stop entry. */
+id: string; 
+/**  Only fields the person filled in. */
+answers: Answer[] }) & { at?: never; file?: never; links?: never } | 
+/**  Start or finish timing. */
+({ type: "Timer"; 
+/**  Timer name. */
+tag: string; 
+/**  Time of tap. */
+at: number | null; 
+/**  Identity of the resulting note. */
+id: string }) & { answers?: never; file?: never; links?: never };
+
+export type Answer = {
+	tag: string,
+	value: string,
+};
 
 export type Entry = {
 	id: string,
@@ -106,7 +183,10 @@ export type Entry = {
 };
 
 /**  The complete candidate state or an error with no state to commit. */
-export type JournalView = 
+export type JournalView = JournalView_Serialize | JournalView_Deserialize;
+
+/**  The complete candidate state or an error with no state to commit. */
+export type JournalView_Deserialize = 
 /**  Ready for display. */
 { status: "Ready"; 
 /**  Portable backup. */
@@ -114,10 +194,29 @@ saved: string;
 /**  Latest first. */
 entries: Entry[]; 
 /**  Board and its daily statistics. */
-series: Series[]; 
+series: Series_Deserialize[]; 
 /**  Timer intervals derived from completed entries. */
 spans: Span[]; 
-/**  Import counts. */
+/**  Import details and questions triggered by this action. */
+report: Report } | 
+/**  The existing journal should remain unchanged. */
+{ status: "Error"; 
+/**  Safe to show to the user. */
+message: string };
+
+/**  The complete candidate state or an error with no state to commit. */
+export type JournalView_Serialize = 
+/**  Ready for display. */
+{ status: "Ready"; 
+/**  Portable backup. */
+saved: string; 
+/**  Latest first. */
+entries: Entry[]; 
+/**  Board and its daily statistics. */
+series: Series_Serialize[]; 
+/**  Timer intervals derived from completed entries. */
+spans: Span[]; 
+/**  Import details and questions triggered by this action. */
 report: Report } | 
 /**  The existing journal should remain unchanged. */
 { status: "Error"; 
@@ -126,16 +225,37 @@ message: string };
 
 export type Kind = "Count" | "Number" | "Scale" | "Timer" | "Choice" | "Note";
 
+export type Question = {
+	tag: string,
+	prompt: string,
+};
+
+export type QuestionLink = {
+	timer: string,
+	tag: string,
+};
+
 export type Report = {
 	added: number,
 	trackers: number,
 	duplicates: number,
 	skipped: number,
 	converted: number,
+	surveys: string[],
+	suggestions: Suggestion[],
+	questions: Question[],
 };
 
-export type Series = {
-	tracker: Tracker,
+export type Series = Series_Serialize | Series_Deserialize;
+
+export type Series_Deserialize = {
+	tracker: Tracker_Deserialize,
+	days: (number | null)[],
+	counts: number[],
+};
+
+export type Series_Serialize = {
+	tracker: Tracker_Serialize,
 	days: (number | null)[],
 	counts: number[],
 };
@@ -150,7 +270,15 @@ export type Span = {
 /**  A [`StoreError`] in a form the frontend can receive. */
 export type StorageError = { _tag: "StorageError"; message: string };
 
-export type Tracker = {
+export type Suggestion = {
+	link: QuestionLink,
+	together: number,
+	stops: number,
+};
+
+export type Tracker = Tracker_Serialize | Tracker_Deserialize;
+
+export type Tracker_Deserialize = {
 	tag: string,
 	label: string,
 	emoji: string,
@@ -163,6 +291,23 @@ export type Tracker = {
 	board: string,
 	mean: boolean,
 	started: number | null,
+	after?: Question[],
+};
+
+export type Tracker_Serialize = {
+	tag: string,
+	label: string,
+	emoji: string,
+	kind: Kind,
+	unit: string,
+	min: number | null,
+	max: number | null,
+	step: number | null,
+	picks: string[],
+	board: string,
+	mean: boolean,
+	started: number | null,
+	after: Question[],
 };
 
 /* Tauri Specta runtime */

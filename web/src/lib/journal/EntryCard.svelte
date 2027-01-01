@@ -12,6 +12,7 @@
     "panel flex w-full gap-3 p-4 text-left hover:border-primary",
     compact ? "items-center" : "flex-col",
   ]}
+  aria-label={time(entry.at) + " " + entry.text}
   onclick={() => edit(entry)}
 >
   <span

@@ -1,9 +1,12 @@
 //! Read Nomie's file map and its earlier flat events format without executing any add-ons.
 
+use super::patterns::Exclusions;
 use super::{
-    BTreeMap, BTreeSet, Check, Entry, Journal, Kind, Report, Tracker, readings, valid_time,
+    BTreeMap, BTreeSet, Check, Entry, Journal, Kind, Question, Report, Tracker, readings,
+    valid_time,
 };
 use serde_json::Value;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 fn number(v: &Value) -> Option<f64> {
     v.as_f64()
@@ -12,8 +15,14 @@ fn number(v: &Value) -> Option<f64> {
 }
 
 fn timestamp(v: &Value) -> Option<f64> {
-    let raw = number(v)?;
-    let ms = if raw < 1e11 { raw * 1000.0 } else { raw };
+    let ms = if let Some(raw) = number(v) {
+        if raw < 1e11 { raw * 1000.0 } else { raw }
+    } else {
+        let date = OffsetDateTime::parse(v.as_str()?, &Rfc3339).ok()?;
+        time::Duration::seconds(date.unix_timestamp())
+            .as_seconds_f64()
+            .mul_add(1000.0, f64::from(date.millisecond()))
+    };
     valid_time(ms).then_some(ms)
 }
 
@@ -48,6 +57,7 @@ fn definition(key: &str, t: &Value, board: String, report: &mut Report) -> Optio
         .collect();
     let kind = match t["type"].as_str() {
         Some("tick") | None => Kind::Count,
+        Some("note") => Kind::Note,
         Some("value") => Kind::Number,
         Some("timer") => Kind::Timer,
         Some("range") => Kind::Scale,
@@ -81,6 +91,7 @@ fn definition(key: &str, t: &Value, board: String, report: &mut Report) -> Optio
         kind,
         unit,
         started,
+        after: Vec::new(),
         picks,
         board,
     };
@@ -109,6 +120,7 @@ impl Nomie {
                 {
                     "trackers" => source.trackers(file)?,
                     "boards" | "uniboards" => source.add_boards(file),
+                    name if name.ends_with("_last") => (),
                     _ if path.split('/').any(|part| part == "books") => {
                         if let Some(rows) = file.as_array() {
                             source.rows.extend_from_slice(rows);
@@ -162,19 +174,37 @@ impl Nomie {
         }
     }
 
-    fn convert(mut self, report: &mut Report) -> Journal {
+    fn convert(mut self, report: &mut Report, exclusions: &mut Exclusions) -> Journal {
         let mut trackers = Vec::new();
         let mut entries = Vec::new();
         let log_only = self.definitions.is_empty();
-        for (key, t) in self.definitions {
+        for (key, t) in &self.definitions {
             let board = self
                 .boards
-                .remove(&key)
+                .remove(key)
                 .unwrap_or_else(|| "Nomie".to_owned());
-            if let Some(tracker) = definition(&key, &t, board, report) {
+            if let Some(tracker) = definition(key, t, board, report) {
+                if let Some(include) = t["include"].as_str() {
+                    exclusions.automatic.insert(
+                        tracker.tag.clone(),
+                        readings(include).map(|(tag, _)| tag).collect(),
+                    );
+                }
+                if t["type"] == "note"
+                    && t["note"]
+                        .as_str()
+                        .is_some_and(|s| readings(s).next().is_some())
+                {
+                    exclusions.templates.insert(tracker.tag.clone());
+                }
                 trackers.push(tracker);
             } else {
                 report.skipped = report.skipped.saturating_add(1);
+            }
+        }
+        for def in self.definitions.values().filter(|t| t["type"] == "note") {
+            if let Some(template) = def["note"].as_str() {
+                attach_survey(&mut trackers, template);
             }
         }
         for row in self.rows {
@@ -211,22 +241,60 @@ impl Nomie {
     }
 }
 
+// A Nomie combination tracker lists its fields as tags in a note template.
+// With several timers there is no way to know which stop should ask.
+fn attach_survey(trackers: &mut [Tracker], template: &str) {
+    let mut seen = BTreeSet::new();
+    let mut timer = None;
+    let mut questions = Vec::new();
+    for (tag, _) in readings(template) {
+        if !seen.insert(tag.clone()) {
+            continue;
+        }
+        let Some(field) = trackers.iter().find(|t| t.tag == tag) else {
+            continue;
+        };
+        if field.kind == Kind::Timer {
+            if timer.replace(tag).is_some() {
+                return;
+            }
+        } else {
+            questions.push(Question {
+                tag,
+                prompt: String::new(),
+            });
+        }
+    }
+    if let Some(tag) = timer
+        && let Some(t) = trackers.iter_mut().find(|t| t.tag == tag)
+    {
+        for q in questions {
+            if !t.after.iter().any(|old| old.tag == q.tag) {
+                t.after.push(q);
+            }
+        }
+    }
+}
+
 impl Journal {
     pub(super) fn merge(&mut self, file: &str) -> Check<Report> {
         let file = file.trim_start_matches('\u{feff}');
         let data: Value = serde_json::from_str(file)
             .map_err(|_error| "Cannot read this JSON. Try exporting the backup again.")?;
         let mut report = Report::default();
+        let mut exclusions = Exclusions::default();
         let other = if data.get("tymeit").is_some() {
             Self::read(file)?
         } else {
-            Nomie::read(&data, &mut report)?.convert(&mut report)
+            Nomie::read(&data, &mut report)?.convert(&mut report, &mut exclusions)
         };
         if other.trackers.is_empty() && other.entries.is_empty() {
             return Err("No valid notes or trackers found.");
         }
         let mut ids: BTreeSet<_> = self.entries.iter().map(|e| e.id.clone()).collect();
+        let mut imported = BTreeSet::new();
         for e in other.entries {
+            imported.insert(e.id.clone());
             if ids.insert(e.id.clone()) {
                 self.entries.push(e);
                 report.added = report.added.saturating_add(1);
@@ -234,14 +302,25 @@ impl Journal {
                 report.duplicates = report.duplicates.saturating_add(1);
             }
         }
-        for t in other.trackers {
+        let local_timers: BTreeSet<_> = self
+            .trackers
+            .iter()
+            .filter(|t| t.kind == Kind::Timer)
+            .map(|t| t.tag.clone())
+            .collect();
+        for mut t in other.trackers {
             if self.tracker(&t.tag).is_ok() {
                 report.duplicates = report.duplicates.saturating_add(1);
             } else {
+                t.after.retain(|q| !local_timers.contains(&q.tag));
+                if !t.after.is_empty() {
+                    report.surveys.push(t.tag.clone());
+                }
                 self.trackers.push(t);
                 report.trackers = report.trackers.saturating_add(1);
             }
         }
+        report.suggestions = self.suggestions(&imported, &exclusions);
         Ok(report)
     }
 }

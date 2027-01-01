@@ -12,6 +12,8 @@
   ],
   // Generated for every command, whether used or not.
   "ignoreExports": [{ "file": "web/src/lib/platform/tauri/bindings.ts", "exports": ["*"] }],
+  // Specta generates separate input and output types for fields with serde defaults.
+  "duplicates": { "ignore": ["web/src/lib/platform/tauri/bindings.ts"] },
   "ignoreDependencies": [
     "tailwind-variants",
     // For component tests, which a new project does not have yet.

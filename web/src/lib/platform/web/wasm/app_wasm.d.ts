@@ -8,7 +8,7 @@ export type Outcome<T, E> = { status: "ok"; data: T } | { status: "error"; error
 /**
  * A single request against a saved journal. All timestamps are epoch milliseconds.
  */
-export type Action = { type: "Open" } | { type: "Import"; file: string } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "Timer"; tag: string; at: number; id: string };
+export type Action = { type: "Open" } | { type: "Import"; file: string } | { type: "LinkQuestions"; links: QuestionLink[] } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "SetupTimers" } | { type: "Answer"; tag: string; id: string; answers: Answer[] } | { type: "Timer"; tag: string; at: number; id: string };
 
 /**
  * The complete candidate state or an error with no state to commit.
@@ -25,10 +25,25 @@ export interface About {
     version: string;
 }
 
+export interface Answer {
+    tag: string;
+    value: string;
+}
+
 export interface Entry {
     id: string;
     at: number;
     text: string;
+}
+
+export interface Question {
+    tag: string;
+    prompt: string;
+}
+
+export interface QuestionLink {
+    timer: string;
+    tag: string;
 }
 
 export interface Report {
@@ -37,6 +52,9 @@ export interface Report {
     duplicates: number;
     skipped: number;
     converted: number;
+    surveys: string[];
+    suggestions: Suggestion[];
+    questions: Question[];
 }
 
 export interface Series {
@@ -52,6 +70,12 @@ export interface Span {
     end: number;
 }
 
+export interface Suggestion {
+    link: QuestionLink;
+    together: number;
+    stops: number;
+}
+
 export interface Tracker {
     tag: string;
     label: string;
@@ -65,6 +89,7 @@ export interface Tracker {
     board: string;
     mean: boolean;
     started: number;
+    after?: Question[];
 }
 
 export type Kind = "Count" | "Number" | "Scale" | "Timer" | "Choice" | "Note";

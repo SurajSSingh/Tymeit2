@@ -38,6 +38,49 @@ const journal: Check = Effect.gen(function* () {
   );
 });
 
+const stopwatch: Check = Effect.gen(function* () {
+  const backend = yield* Backend;
+  const timer = { type: "Timer", tag: "sleep" } as const;
+  const start = yield* backend.journal("", { ...timer, id: "start", at: 1000 }, []);
+  if (start.status === "Error") return yield* Effect.fail(start.message);
+  const stop = yield* backend.journal(start.saved, { ...timer, id: "stop", at: 61000 }, []);
+  if (stop.status === "Error") return yield* Effect.fail(stop.message);
+  yield* expectEqual(start.report.questions.length, 0);
+  yield* expectEqual(
+    stop.report.questions.map((q) => q.tag),
+    ["groggy", "rested"],
+  );
+  const result = yield* backend.journal(
+    stop.saved,
+    {
+      type: "Answer",
+      tag: "sleep",
+      id: "stop",
+      answers: [{ tag: "rested", value: "4" }],
+    },
+    [],
+  );
+  yield* expectEqual(result.status === "Ready" && result.entries[0]?.text, "#sleep(60) #rested(4)");
+});
+
+const suggestions: Check = Effect.gen(function* () {
+  const backend = yield* Backend;
+  const events = [1700000000, 1700086400].map((end) => ({ end, note: "#sleep(18000) #energy(3)" }));
+  const file = JSON.stringify({
+    events,
+    trackers: { sleep: { type: "timer" }, energy: { type: "range" } },
+  });
+  const preview = yield* backend.journal("", { type: "Import", file }, []);
+  if (preview.status === "Error") return yield* Effect.fail(preview.message);
+  const links = preview.report.suggestions.map((s) => s.link);
+  const linked = yield* backend.journal(preview.saved, { type: "LinkQuestions", links }, []);
+  yield* expectEqual(
+    linked.status === "Ready" &&
+      linked.series.find((s) => s.tracker.tag === "sleep")?.tracker.after?.[0]?.tag,
+    "energy",
+  );
+});
+
 const stores: Check = Effect.gen(function* () {
   const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, "contract:");
   yield* store.clear;
@@ -90,6 +133,8 @@ const notifies: Check = Notifications.use((notifications) =>
  */
 export const contract = {
   "records a measurement": journal,
+  "saves timer answers": stopwatch,
+  "imports timer suggestions": suggestions,
   "says its version": saysItsVersion,
   "stores values": stores,
   "stores any text": storesAnyText,

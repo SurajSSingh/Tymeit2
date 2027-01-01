@@ -8,13 +8,27 @@ Tap a counter once, choose a rating, or tap a timer to start and again to stop. 
 
 Write `Lunch #water(2) @sam +work` to log two glasses. Search for any part in Timeline, then open a result to edit its text or time or delete it. Stats shows seven local days ending on the selected date. Add a tracker for any tag you want to see there.
 
+## Questions after a timer
+
+In a new journal, try **Sleep**, **Exercise** or **Eating**. Tap once to start and again to stop. The time is already saved when the questions appear. Choose a rating, tap it again to clear it, or leave any field blank. **Skip** keeps the time alone. **Save answers** adds the answers to the same entry, such as `#sleep(27000) #rested(4)`. They count on the day you stopped.
+
+In an existing journal, choose **More → Add starter questions** to add the examples. This skips running timers, timers with questions and tags of incompatible types. Existing entries stay intact.
+
+For a custom routine, use **+** to create any missing trackers first. For example, make Groggy and Rested scales from 1 to 5, or Food a note. Open the timer’s **⋮** menu, choose **After stopping → Add follow-up tracker**, and enter a question or leave the tracker name as the prompt. Repeat in the order you want and save the timer. Removing a question leaves past entries intact.
+
 ## Moving from Nomie
 
 1. Keep a copy of your original export. In Nomie 6 use **More → My Data → Backup Now**.
 2. In a fresh Tymeit journal choose **Import**. Select the JSON file and check the counts and date range before confirming. Cancel leaves the journal untouched.
 3. Check a few old dates and totals. Use **More → Export Tymeit JSON** for a portable backup of this journal. Store it privately. It contains plain text.
 
-The importer reads Nomie 6 books, earlier JSON event arrays with numeric timestamps, and Tymeit JSON. It keeps note text, end times (or starts), tracker names, units, scales, choices, timer starts and the first matching board per tag. On first import, supplied trackers replace the unused starter set. For a log-only Nomie file, tags become numeric trackers. Later merges retain local entries and trackers with the same IDs and tags. Deleting a note and importing the original again can bring it back.
+The importer reads Nomie 6 books, earlier JSON event arrays with numeric or ISO timestamps, and Tymeit JSON. It keeps note text, end times (or starts), tracker names, units, scales, choices, timer starts and the first matching board per tag. On first import, supplied trackers replace the unused starter set. For a log-only Nomie file, tags become numeric trackers. Later merges retain local entries and trackers with the same IDs and tags. Deleting a note and importing the original again can bring it back.
+
+If a Nomie note template contains exactly one known timer, the import preview lists its other known trackers as questions for that new timer. Multiple timers in a template need manual setup. Existing timers keep their settings unless you choose more questions. Old survey logs keep their original text, including any default values Nomie recorded for unanswered questions.
+
+**Suggested questions** looks for the same tracker at two or more distinct stops of a timer in the backup. It counts tags in the stop entry and in notes up to three minutes later if only one stop could match. For example, logging Mood after two of three Sleep sessions offers Mood with “2 of 3 stops”. Duplicate entries and repeated tags count once. Running timers are skipped.
+
+Select individual questions or **Select all** before confirming. Leaving them unchecked keeps your current setup. You can import the same backup again to add questions without duplicating notes. Only stopping a timer triggers questions today.
 
 Unsupported tracker types become note prompts. Location metadata, attachments, separate contact records, dashboards, plugins and goals stay in the original backup. Check skipped counts before switching. There is no sync. Browser storage belongs to this origin and browser profile. The desktop app has a separate store.
 
