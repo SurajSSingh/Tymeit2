@@ -12,6 +12,7 @@ on:
       - .env.schema
       - .github/workflows/setup.yml
       - .node-version
+      - deny.toml
       - fence.jsonc
       - maskfile.md
       - mise.toml
@@ -41,5 +42,21 @@ jobs:
       # Ubuntu forbids the private networks that the sandbox needs, unless told otherwise.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: mask sandbox
-      # Exercise Archgate with the same file restrictions as an agent.
       - run: scripts/agent.sh scripts/docs.sh check
+      - run: scripts/agent.sh cargo deny check
+
+  # macOS and Linux report different errors when Fence blocks a file read.
+  sandbox-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          bootstrap: true
+          bootstrap_args: --yes
+      # Download Archgate and populate Cargo's registry before entering Fence.
+      - run: scripts/docs.sh check
+      - run: cargo fetch --locked
+      - run: mask sandbox
+      - run: scripts/agent.sh scripts/docs.sh check
+      - run: scripts/agent.sh cargo deny check

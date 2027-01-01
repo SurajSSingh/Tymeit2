@@ -40,17 +40,17 @@ next_document() {
 
 # Bun tries to load .env.local from its working directory before Archgate starts.
 # Fence keeps that file private. Archgate finds the project root from docs/.
+# Archgate treats piped input as a file filter and can skip every rule.
 run_archgate() (
-  cd ./docs && archgate "$@"
+  cd ./docs && archgate "$@" </dev/null
 )
 
 check_rules() {
   local format=console
   [[ -z "${GITHUB_ACTIONS:-}" ]] || format=github
-  # Archgate treats piped input as a file filter. This check must cover the whole project.
   # Git would only report the new name of a renamed file, which hides that the old one is gone.
   GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false \
-    run_archgate check --strict --output "$format" </dev/null
+    run_archgate check --strict --output "$format"
 }
 
 # The archive is one folder deeper, so links that lead out of a change need another `../`.
