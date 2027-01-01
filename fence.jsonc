@@ -89,6 +89,14 @@
       "~/.local/share/direnv/**",
     ],
   },
+  "macos": {
+    "mach": {
+      // Chromium's headless shell uses this service for communication between processes.
+      // The suffix is the process ID.
+      "lookup": ["org.chromium.Chromium.MachPortRendezvousServer.*"],
+      "register": ["org.chromium.Chromium.MachPortRendezvousServer.*"],
+    },
+  },
   "command": {
     // Nix and some distributions have one program for `chroot`, `cat` and all the others. Forbidding one
     // forbids all. `chroot` needs root, which agents do not have.

@@ -10,3 +10,11 @@ If `FENCE_SANDBOX` is set, you are in it:
 - Values of secrets are hidden. Read `.env.schema`, and ask the user to run `mask env`.
 
 Do not work around a limit. Say what was blocked and why you need it.
+
+## Browsers on macOS
+
+Full Chromium reads `kern.hv_vmm_present` at startup and crashes when Fence blocks that read. Inside Fence on macOS, `mask look` and `mask test web` use Chromium's headless shell instead. It does not need that setting.
+
+If you set up the project before this change, run `mise bootstrap` outside the sandbox to install the shell. Start a new sandbox to pick up the permissions in `fence.jsonc`. To check screenshots from a regular terminal, run `mask agent "mask look /"` and look in `web/.screenshots/`.
+
+Run `mask browser` and `mask e2e web` outside the sandbox. They need the full browser, including support for notifications and installing the app.
