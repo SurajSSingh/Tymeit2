@@ -59,18 +59,25 @@
   }}
 >
   {#if tracker?.kind === "Scale"}
-    <label class="flex flex-col gap-3">
-      <span class="text-center text-3xl text-primary">{value}</span>
+    <label class="mx-auto grid grid-cols-[1fr_auto_1fr] gap-x-4">
+      <span
+        class="col-start-2 row-start-2 rounded-b-xl bg-input py-1 text-center text-xl font-bold tabular-nums"
+      >
+        {value}
+      </span>
       <input
         type="range"
         aria-label={tracker.label}
-        class="w-full accent-primary"
+        aria-orientation="vertical"
+        class="scale-input col-start-2 row-start-1"
         min={tracker.min}
         max={tracker.max}
         step={tracker.step}
         bind:value
       />
-      <span class="flex justify-between"><span>{tracker.min}</span><span>{tracker.max}</span></span>
+      <span class="col-start-3 row-start-1 flex flex-col justify-between text-muted">
+        <span>{tracker.max}</span><span>{tracker.min}</span>
+      </span>
     </label>
   {:else if tracker?.kind === "Choice"}
     <label>
@@ -110,3 +117,33 @@
     </button>
   {/if}
 </form>
+
+<style>
+  .scale-input {
+    writing-mode: vertical-lr;
+    direction: rtl;
+    appearance: none;
+    height: clamp(8rem, 24dvh, 14rem);
+    width: 5rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.9rem;
+    cursor: pointer;
+    padding: 0.35rem;
+    touch-action: none;
+  }
+  .scale-input::-webkit-slider-thumb {
+    appearance: none;
+    width: 4.125rem;
+    height: 1.5rem;
+    border-radius: 1rem;
+    background: var(--color-primary);
+  }
+  .scale-input::-moz-range-thumb {
+    width: 4.125rem;
+    height: 1.5rem;
+    border-radius: 1rem;
+    background: var(--color-primary);
+    border: none;
+  }
+</style>

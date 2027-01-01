@@ -16,8 +16,12 @@
     changeDate: (value: string) => Promise<void>;
   } = $props();
   const day = $derived(new Date(journal.day + "T12:00"));
-  const heading = $derived(
-    tab === "Track" ? (current ? "Today" : day.toLocaleDateString([], { weekday: "long" })) : tab,
+  const label = $derived(
+    day.toLocaleDateString([], {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }),
   );
   function jump(offset: number) {
     const d = new Date(day);
@@ -25,49 +29,40 @@
   }
 </script>
 
-<div class="mb-5 flex items-center justify-between gap-2">
-  <div class="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-4">
-    <h2 class="text-[1.9rem] leading-tight font-bold tracking-[-0.045em] sm:text-[2.12rem]">
-      {heading}
-    </h2>
-    {#if tab === "Track" || tab === "Stats"}
-      <span class="text-sm font-medium text-muted sm:text-base">
-        {day.toLocaleDateString("en-US", {
-          weekday: current || tab === "Stats" ? "long" : undefined,
-          month: "long",
-          day: "numeric",
-          year: current ? undefined : "numeric",
-        })}
-      </span>
-    {/if}
-  </div>
+<div class={["flex min-w-0 items-center gap-1 sm:gap-3", tab !== "Track" && "flex-1"]}>
+  <h2 class={["text-xl font-bold tracking-tight", tab === "Track" && "sr-only"]}>
+    {tab}
+  </h2>
   {#if tab === "Track" || tab === "Stats"}
-    <div class="flex items-center gap-1">
-      {#if !current}<button
-          class="mr-2 text-sm font-semibold text-primary"
-          onclick={() => void changeDate(today())}
-        >
-          Today
-        </button>{/if}
-      <div class="flex rounded-xl border border-line bg-card">
-        <button class="icon" aria-label="Previous day" onclick={() => jump(-1)}>
-          <ChevronLeft size={19} />
-        </button>
-        <label class="icon relative">
-          <CalendarDays size={18} /><input
-            type="date"
-            aria-label="Select date"
-            class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            value={journal.day}
-            max={date}
-            onchange={(e) => void changeDate(e.currentTarget.value)}
-            onclick={(e) => e.currentTarget.showPicker?.()}
-          />
-        </label>
-        <button class="icon" aria-label="Next day" disabled={current} onclick={() => jump(1)}>
-          <ChevronRight size={19} />
-        </button>
-      </div>
+    <div class="flex min-w-0 items-center sm:ml-auto">
+      <button class="icon" aria-label="Previous day" onclick={() => jump(-1)}>
+        <ChevronLeft size={18} />
+      </button>
+      <label
+        class="relative flex min-w-0 items-center gap-2 rounded-lg px-1 py-2 text-sm font-semibold hover:bg-card"
+      >
+        <CalendarDays size={17} class="text-primary" />
+        <span class={["truncate", current && tab === "Track" && "hidden sm:block"]}>
+          {current ? "Today" : label}
+        </span>
+        <input
+          type="date"
+          aria-label="Select date"
+          class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          value={journal.day}
+          max={date}
+          onchange={(e) => void changeDate(e.currentTarget.value)}
+          onclick={(e) => e.currentTarget.showPicker?.()}
+        />
+      </label>
+      <button class="icon" aria-label="Next day" disabled={current} onclick={() => jump(1)}>
+        <ChevronRight size={18} />
+      </button>
     </div>
+    {#if !current}
+      <button class="text-sm font-semibold text-primary" onclick={() => void changeDate(today())}>
+        Today
+      </button>
+    {/if}
   {/if}
 </div>

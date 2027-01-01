@@ -49,6 +49,7 @@
       // Other documentation
       "skeleton.dev",
       "*.skeleton.dev",
+      "*.nomie.app",
     ],
   },
   "filesystem": {

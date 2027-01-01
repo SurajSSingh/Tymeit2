@@ -24,6 +24,8 @@ export default defineConfig({
     // The tests run in a browser already. Without this, it takes the browser's conditions away.
     svelteTesting({ resolveBrowser: false }),
   ],
+  // Avoid a browser reload halfway through the first test run when viewport tests load.
+  optimizeDeps: { include: process.env["VITEST"] === undefined ? [] : ["vite-plus/test/browser"] },
   publicDir: "static",
   build: { outDir: "build" },
   // Tauri expects this exact port, see `devUrl` in `crates/desktop/tauri.conf.json`.

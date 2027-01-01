@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LayoutGrid, History, ChartColumn, Ellipsis, FileUp, Download } from "@lucide/svelte";
+  import { FileUp, Download } from "@lucide/svelte";
   import { onMount } from "svelte";
 
   import Board from "#lib/journal/Board.svelte";
@@ -7,25 +7,23 @@
   import DayHeading from "#lib/journal/DayHeading.svelte";
   import Editor from "#lib/journal/Editor.svelte";
   import { Journal, localDate, today } from "#lib/journal/journal.svelte.ts";
+  import Navigation, { type Tab } from "#lib/journal/Navigation.svelte";
   import type { Panel } from "#lib/journal/panel.ts";
   import Stats from "#lib/journal/Stats.svelte";
   import Timeline from "#lib/journal/Timeline.svelte";
   import type { Entry, Tracker } from "#lib/platform/backend.ts";
 
-  const tabs = [
-    ["Track", LayoutGrid],
-    ["Timeline", History],
-    ["Stats", ChartColumn],
-    ["More", Ellipsis],
-  ] as const;
-  type Tab = (typeof tabs)[number][0];
   const journal = new Journal();
   let tab = $state<Tab>("Track");
   let panel = $state.raw<Panel>();
   let text = $state("");
   let now = $state(Date.now());
   let date = $state(today());
+  const version = $derived(journal.view && "Version " + journal.version);
+  const canCompose = $derived((tab === "Track" || tab === "Timeline") && journal.view);
   const current = $derived(journal.day === date);
+  const noteDay = $derived(current ? "" : journal.day);
+  const error = $derived(!panel && journal.error);
   let notice = $state("");
   let timeout: ReturnType<typeof setTimeout>;
   function notify(message: string) {
@@ -101,76 +99,95 @@
   }
 </script>
 
-<header class="border-b border-line bg-card">
-  <div class="shell flex h-[68px] items-center justify-between sm:h-[76px]">
-    <h1 class="flex items-center gap-2.5 text-2xl font-extrabold tracking-[-0.045em]">
-      <img src={import.meta.env.BASE_URL + "icons/icon.svg"} width="36" height="36" alt="" />Tymeit
-    </h1>
-    <nav aria-label="Main" class="flex">
-      {#each tabs as [name, Icon] (name)}
-        <button aria-current={tab === name ? "page" : undefined} onclick={() => (tab = name)}>
-          <Icon size={19} strokeWidth={2.1} />{name}
-        </button>
-      {/each}
-    </nav>
+<div class="journal">
+  <Navigation bind:tab>{@render importButton()}</Navigation>
+  {#snippet importButton()}
     <button
-      class="btn import"
+      class="import flex items-center gap-2 rounded-xl p-2.5 text-sm font-semibold text-primary hover:bg-soft"
+      aria-label="Import Nomie"
+      title="Import Nomie"
       disabled={!journal.view}
       onclick={() => (panel = { kind: "backup" })}
     >
-      <FileUp />Import<span class="hidden md:inline">Nomie</span>
+      <FileUp size={21} /><span class="hidden lg:inline">Import Nomie</span>
     </button>
-  </div>
-</header>
-<main class="shell pt-6 pb-28 sm:pt-9 sm:pb-12">
-  <DayHeading {journal} {tab} {date} {current} {changeDate} />
-  {#if journal.error && !panel}<p role="alert" class="mb-4 text-red-600">{journal.error}</p>{/if}
-  {#if journal.view}
-    {#if tab === "Track"}
-      <Composer {add} bind:text busy={journal.busy} />
-      <Board
-        {journal}
-        {now}
-        {current}
-        edit={(t) => (panel = { kind: "tracker", tracker: t })}
-        log={(t) => void log(t)}
-      />
-      <Timeline {journal} {edit} compact />
-    {:else if tab === "Timeline"}<Timeline {journal} {edit} />
-    {:else if tab === "Stats"}<Stats {journal} />
-    {:else}
-      <section class="panel grid gap-4 p-6">
-        <h3 class="text-xl font-bold">My data</h3>
-        <p>{journal.view.entries.length} entries · {journal.view.series.length} trackers</p>
-        <p class="max-w-xl text-muted">
-          Your journal lives on this device. Export it regularly and before clearing site data.
-          Backup files contain your notes in plain text.
-        </p>
-        <div class="flex flex-wrap gap-3">
-          <button class="btn primary" onclick={backup}><Download />Export Tymeit JSON</button>
-          <button class="btn new" onclick={() => (panel = { kind: "backup" })}>
-            <FileUp />Import backup
-          </button>
+  {/snippet}
+  <div class="flex min-w-0 flex-col">
+    {#key tab}
+      <main class="min-h-0 flex-1 overflow-y-auto">
+        <div class="shell">
+          {#if tab !== "Track"}
+            <div class="flex items-center justify-between gap-2 py-3">
+              <DayHeading {journal} {tab} {date} {current} {changeDate} />
+              <div class="lg:hidden">{@render importButton()}</div>
+            </div>
+          {/if}
+          {#if error}<p role="alert" class="mb-4 text-red-600">
+              {error}
+            </p>{/if}
+          {#if !journal.view}
+            <p class="p-6 text-center text-muted" role="status" hidden={Boolean(error)}>
+              Opening journal…
+            </p>
+          {:else if tab === "Track"}
+            <Board
+              {journal}
+              {now}
+              {current}
+              edit={(t) => (panel = { kind: "tracker", tracker: t })}
+              log={(t) => void log(t)}
+            >
+              {#snippet dateControls()}
+                <DayHeading {journal} {tab} {date} {current} {changeDate} />
+              {/snippet}
+              {#snippet mobileImport()}
+                <div class="lg:hidden">{@render importButton()}</div>
+              {/snippet}
+            </Board>
+            <Timeline {journal} {edit} compact />
+          {:else if tab === "Timeline"}<Timeline {journal} {edit} />
+          {:else if tab === "Stats"}<Stats {journal} />
+          {:else}
+            <section class="panel grid gap-4 p-6">
+              <h3 class="text-xl font-bold">My data</h3>
+              <p>{journal.view.entries.length} entries · {journal.view.series.length} trackers</p>
+              <p class="max-w-xl text-muted">
+                Your journal lives on this device. Export it regularly and before clearing site
+                data. Backup files contain your notes in plain text.
+              </p>
+              <div class="flex flex-wrap gap-3">
+                <button class="btn primary" onclick={backup}>
+                  <Download />Export Tymeit JSON
+                </button>
+                <button class="btn new" onclick={() => (panel = { kind: "backup" })}>
+                  <FileUp />Import backup
+                </button>
+              </div>
+            </section>
+            <section class="panel mt-4 grid gap-3 p-6">
+              <h3 class="text-xl font-bold">Quick notes</h3>
+              <p>
+                Write <strong>Lunch #water(2) @sam +work</strong> to log two glasses and remember the
+                person and context. Search any of these in Timeline.
+              </p>
+              <p>
+                Tap a timer to start or stop it. Durations are saved in seconds. Select an earlier
+                day to fill in a missed entry.
+              </p>
+            </section>
+          {/if}
+          <p class="mt-5 text-center text-xs text-muted">{version}</p>
         </div>
-      </section>
-      <section class="panel mt-4 grid gap-3 p-6">
-        <h3 class="text-xl font-bold">Quick notes</h3>
-        <p>
-          Write <strong>Lunch #water(2) @sam +work</strong> to log two glasses and remember the person
-          and context. Search any of these in Timeline.
-        </p>
-        <p>
-          Tap a timer to start or stop it. Durations are saved in seconds. Select an earlier day to
-          fill in a missed entry.
-        </p>
-      </section>
+      </main>
+    {/key}
+    {#if canCompose}
+      <Composer {add} bind:text busy={journal.busy} day={noteDay} />
     {/if}
-    <p class="mt-6 text-center text-xs text-muted">Version {journal.version}</p>
-  {/if}
-</main>
+  </div>
+</div>
 {#if notice}<p
     role="status"
-    class="fixed bottom-24 left-1/2 z-20 -translate-x-1/2 rounded-full bg-ink px-5 py-3 text-sm font-medium text-card shadow-lg sm:bottom-6"
+    class="pointer-events-none fixed bottom-36 left-1/2 z-20 -translate-x-1/2 rounded-full bg-ink px-5 py-3 text-sm font-medium text-card shadow-lg lg:bottom-24"
   >
     {notice}
   </p>{/if}

@@ -15,7 +15,7 @@
   bind:this={dialog}
   aria-label={title}
   oncancel={close}
-  class="m-auto max-h-[90dvh] w-[min(92vw,440px)] rounded-3xl bg-card p-6 text-ink shadow-xl backdrop:bg-slate-950/35"
+  class="mx-auto mt-auto mb-4 max-h-[90dvh] w-[min(95vw,440px)] rounded-[1.2rem] bg-canvas p-5 sm:my-auto sm:p-6 text-ink shadow-xl backdrop:bg-slate-950/30 backdrop:backdrop-blur-sm"
 >
   <div class="mb-5 flex items-center justify-between gap-3">
     <h2 class="text-xl font-bold">{title}</h2>
