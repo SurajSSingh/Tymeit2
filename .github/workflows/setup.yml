@@ -41,3 +41,5 @@ jobs:
       # Ubuntu forbids the private networks that the sandbox needs, unless told otherwise.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: mask sandbox
+      # Exercise Archgate with the same file restrictions as an agent.
+      - run: scripts/agent.sh scripts/docs.sh check

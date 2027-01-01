@@ -11,6 +11,10 @@ If `FENCE_SANDBOX` is set, you are in it:
 
 Do not work around a limit. Say what was blocked and why you need it.
 
+## Archgate
+
+Run `mask check docs` to check the rules. Archgate 0.63.0 uses Bun, which tries to load `.env.local` in its working directory. At the repository root on macOS, that can make even `archgate --version` exit silently inside Fence. The documentation commands start Archgate in `docs/`, where it finds the same project without reading the root environment files.
+
 ## Browsers on macOS
 
 Full Chromium reads `kern.hv_vmm_present` at startup and crashes when Fence blocks that read. Inside Fence on macOS, `mask look` and `mask test web` use Chromium's headless shell instead. It does not need that setting.
