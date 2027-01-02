@@ -7,9 +7,12 @@
   const report = $derived(preview.report);
   const surveys = $derived.by(() => {
     return preview.series
-      .filter((s) => preview.report.surveys.includes(s.tracker.tag))
+      .filter(
+        (s) =>
+          preview.report.surveys.includes(s.tracker.tag) || report.forms.includes(s.tracker.tag),
+      )
       .map(({ tracker }) => ({
-        label: tracker.label,
+        label: (tracker.kind === "Note" ? "Survey · " : "After stopping ") + tracker.label,
         fields: tracker.after?.map((q) => "#" + q.tag).join(" "),
       }));
   });
@@ -42,6 +45,6 @@
 {/if}
 {#each surveys as survey}
   <p class="rounded-xl bg-soft p-3 wrap-anywhere">
-    <strong>After stopping {survey.label}</strong> · {survey.fields}
+    <strong>{survey.label}</strong> · {survey.fields}
   </p>
 {/each}

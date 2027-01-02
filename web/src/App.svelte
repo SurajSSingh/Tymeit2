@@ -11,6 +11,7 @@
   import type { Panel } from "#lib/journal/panel.ts";
   import Stats from "#lib/journal/Stats.svelte";
   import Timeline from "#lib/journal/Timeline.svelte";
+  import UpdateNotice from "#lib/journal/UpdateNotice.svelte";
   import type { Entry, Tracker } from "#lib/platform/backend.ts";
 
   const journal = new Journal();
@@ -23,6 +24,7 @@
   const canCompose = $derived((tab === "Track" || tab === "Timeline") && journal.view);
   const current = $derived(journal.day === date);
   const noteDay = $derived(current ? "" : journal.day);
+  const updateBusy = $derived(journal.busy || Boolean(panel) || !journal.view);
   const error = $derived(!panel && journal.error);
   let notice = $state("");
   let timeout: ReturnType<typeof setTimeout>;
@@ -70,6 +72,10 @@
     return false;
   }
   async function log(t: Tracker) {
+    if (t.kind === "Note" && t.after?.length) {
+      panel = { kind: "followup", tracker: t, id: crypto.randomUUID(), at: stamp() };
+      return;
+    }
     if (t.kind === "Count") {
       await add("#" + t.tag);
       return;
@@ -80,7 +86,7 @@
       if (!(await journal.run({ type: "Timer", tag: t.tag, id, at }))) return;
       if (journal.view?.report.questions.length) {
         notice = "";
-        panel = { kind: "followup", timer: t, id, at };
+        panel = { kind: "followup", tracker: t, id, at };
       } else {
         notify(t.label + (t.started ? " saved" : " started"));
       }
@@ -102,10 +108,9 @@
     }
   }
   async function backup() {
-    if (!(await journal.run({ type: "Open" }))) return;
-    const url = URL.createObjectURL(
-      new Blob([journal.view?.saved ?? ""], { type: "application/json" }),
-    );
+    const saved = await journal.backup();
+    if (!saved) return;
+    const url = URL.createObjectURL(new Blob([saved], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "tymeit-" + today() + ".json";
@@ -128,6 +133,7 @@
     </button>
   {/snippet}
   <div class="flex min-w-0 flex-col">
+    <UpdateNotice busy={updateBusy} draft={Boolean(text)} more={tab === "More"} />
     {#key tab}
       <main class="min-h-0 flex-1 overflow-y-auto">
         <div class="shell">

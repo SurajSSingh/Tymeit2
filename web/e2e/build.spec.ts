@@ -27,3 +27,25 @@ test("has no development tools", async ({ page }) => {
   await page.goto("./?mock=unknown");
   await expect(page.getByText(/^Version \d/u)).toBeVisible();
 });
+
+test("a waiting update leaves drafts alone and reloads only on request", async ({ page }) => {
+  await page.goto("./");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const update = page.getByRole("button", { name: "Update and reload" });
+  await expect(update).toHaveCount(0);
+  const note = page.getByLabel("Quick note");
+  await note.fill("Still writing");
+  // A distinct worker URL triggers the same waiting lifecycle as a new deployment.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("./service-worker.js?next");
+  });
+  await expect(update).toBeDisabled();
+  await page.getByRole("button", { name: "Later" }).click();
+  await expect(update).toHaveCount(0);
+  await expect(note).toHaveValue("Still writing");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(update).toBeEnabled();
+  await Promise.all([page.waitForEvent("load"), update.click()]);
+  await expect(page.getByText("Still writing")).toBeVisible();
+});

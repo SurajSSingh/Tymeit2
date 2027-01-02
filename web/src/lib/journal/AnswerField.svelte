@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { Tracker } from "../platform/backend.ts";
+  import SurveyScale from "./SurveyScale.svelte";
   let {
     tracker,
+    survey,
     prompt,
     value,
     change,
   }: {
     tracker: Tracker;
+    survey: boolean;
     prompt: string;
     value: string;
     change: (value: string) => void;
@@ -35,6 +38,8 @@
 
   const picks = $derived(options(tracker));
   const scale = $derived(tracker.kind === "Scale");
+  const slider = $derived(survey && scale);
+  const padding = $derived(scale ? "px-1" : "px-3");
   const columns = $derived(picks.length > 6 ? Math.ceil(picks.length / 2) : picks.length);
 </script>
 
@@ -44,7 +49,9 @@
     <span>{prompt}</span>
     <span class="text-xs font-medium text-muted">#{tracker.tag}</span>
   </legend>
-  {#if picks.length}
+  {#if slider}
+    <SurveyScale {tracker} {prompt} {value} {change} />
+  {:else if picks.length}
     <div
       class={scale ? "grid gap-1.5" : "flex flex-wrap gap-2"}
       style:grid-template-columns={scale ? "repeat(" + columns + ", minmax(0, 1fr))" : undefined}
@@ -54,7 +61,7 @@
           type="button"
           class={[
             "min-h-11 min-w-0 rounded-xl border border-line bg-card font-semibold wrap-anywhere hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-card",
-            scale ? "px-1" : "px-3",
+            padding,
           ]}
           aria-pressed={pick === value}
           onclick={() => change(pick === value ? "" : pick)}

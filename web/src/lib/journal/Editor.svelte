@@ -21,11 +21,14 @@
   </Modal>
 {:else if panel.kind === "followup"}
   <Modal
-    title={panel.timer.emoji + " " + panel.timer.label + " check-in"}
+    title={panel.tracker.emoji +
+      " " +
+      panel.tracker.label +
+      (panel.tracker.kind === "Timer" ? " check-in" : "")}
     {close}
     error={journal.error}
   >
-    <FollowUp {journal} timer={panel.timer} id={panel.id} at={panel.at} {close} />
+    <FollowUp {journal} owner={panel.tracker} id={panel.id} at={panel.at} {close} />
   </Modal>
 {:else if panel.kind === "tracker"}
   <Modal title={panel.tracker ? "Edit tracker" : "Add tracker"} {close} error={journal.error}>

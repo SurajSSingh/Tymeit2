@@ -69,7 +69,8 @@
       <button class="btn" onclick={close}>Cancel</button>
       <button
         class="btn primary"
-        disabled={journal.busy || report.added + report.trackers + selected.length === 0}
+        disabled={journal.busy ||
+          report.added + report.trackers + report.forms.length + selected.length === 0}
         onclick={() => confirmImport(report.running)}
       >
         Confirm import

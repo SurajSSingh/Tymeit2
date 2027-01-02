@@ -11,14 +11,20 @@
   }: { journal: Journal; edit: (entry: Entry) => void; compact?: boolean } = $props();
   let query = $state("");
   let limit = $state(50);
-  const entries = $derived(journal.view?.entries ?? []);
-  const filtered = $derived(
-    entries.filter((e) =>
-      compact
-        ? e.at >= (journal.days.at(-2) ?? 0) && e.at < (journal.days.at(-1) ?? 0)
-        : e.text.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
-  );
+  const entries = $derived((compact && journal.view?.recent) || journal.view?.entries || []);
+  const search = $derived(query.trim().toLowerCase());
+  const filtered = $derived.by(() => {
+    if (!compact)
+      return search ? entries.filter((e) => e.text.toLowerCase().includes(search)) : entries;
+    const start = journal.days.at(-2) ?? 0;
+    const end = journal.days.at(-1) ?? 0;
+    const recent: Entry[] = [];
+    for (const entry of entries) {
+      if (entry.at < start || recent.length === 4) break;
+      if (entry.at < end) recent.push(entry);
+    }
+    return recent;
+  });
   const empty = $derived(
     query
       ? "No matching entries."

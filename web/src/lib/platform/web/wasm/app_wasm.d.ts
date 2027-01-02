@@ -8,12 +8,12 @@ export type Outcome<T, E> = { status: "ok"; data: T } | { status: "error"; error
 /**
  * A single request against a saved journal. All timestamps are epoch milliseconds.
  */
-export type Action = { type: "Open" } | { type: "Import"; file: string } | { type: "LinkQuestions"; links: QuestionLink[]; dismiss?: string[] } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "SetupTimers" } | { type: "Answer"; tag: string; id: string; answers: Answer[] } | { type: "Timer"; tag: string; at: number; id: string };
+export type Action = { type: "Open" } | { type: "Import"; file: string } | { type: "LinkQuestions"; links: QuestionLink[]; dismiss?: string[] } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "SetupTimers" } | { type: "Answer"; tag: string; id: string; answers: Answer[] } | { type: "Survey"; tag: string; id: string; at: number; answers: Answer[] } | { type: "Timer"; tag: string; at: number; id: string };
 
 /**
  * The complete candidate state or an error with no state to commit.
  */
-export type JournalView = { status: "Ready"; saved: string; entries: Entry[]; series: Series[]; spans: Span[]; report: Report } | { status: "Error"; message: string };
+export type JournalView = { status: "Ready"; saved: string; active: string; history: string; entries: Entry[]; series: Series[]; spans: Span[]; report: Report } | { status: "Error"; message: string };
 
 /**
  * What the app says about itself.
@@ -63,6 +63,7 @@ export interface Report {
     running: string[];
     nomie: boolean;
     surveys: string[];
+    forms: string[];
     suggestions: Suggestion[];
     questions: Question[];
 }

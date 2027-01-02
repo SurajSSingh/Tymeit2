@@ -6,10 +6,12 @@
 
   let {
     journal,
+    survey,
     questions = $bindable(),
     exclude,
   }: {
     journal: Journal;
+    survey: boolean;
     questions: NonNullable<Tracker["after"]>;
     exclude: string;
   } = $props();
@@ -22,7 +24,7 @@
 </script>
 
 <fieldset class="grid min-w-0 gap-2">
-  <legend class="mb-1 text-base font-bold">After stopping</legend>
+  <legend class="mb-1 text-base font-bold">{survey ? "Survey fields" : "After stopping"}</legend>
   <p class="text-sm text-muted">Choose trackers to ask about. Each answer is optional.</p>
   {#each questions as question (question.tag)}
     {const field = $derived(fields.find((t) => t.tag === question.tag))}

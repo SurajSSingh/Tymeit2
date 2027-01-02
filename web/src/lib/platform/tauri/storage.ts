@@ -18,6 +18,7 @@ const keys = run("keys", () => commands.storageKeys());
  */
 export const TauriStorage = Layer.merge(
   Layer.succeed(AtomicWrite, {
+    paired: false,
     replace: (key, expected, value) =>
       run("replace", () =>
         commands.storageCompareExchange(

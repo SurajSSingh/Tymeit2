@@ -156,3 +156,44 @@ test("choose a recurring question on repeat import without duplicating history",
   await expect(dialog.getByText("#mood")).toBeVisible();
   await expect(dialog.getByText("#coffee")).toHaveCount(0);
 });
+
+test("repeat import restores missing survey controls and keeps local settings", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const preview = async (label: string, note: string) => {
+    await page.getByRole("button", { name: "Import Nomie" }).click();
+    await page.getByLabel("Choose JSON file").setInputFiles({
+      name: "survey.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          trackers: {
+            checkin: { type: "note", label, note },
+            mood: { type: "range", label: "Mood", min: 0, max: 5 },
+            energy: { type: "range", label: "Energy", min: 1, max: 10 },
+          },
+        }),
+      ),
+    });
+    await expect(page.getByRole("dialog", { name: "Review import" })).toBeVisible();
+  };
+  const confirm = page.getByRole("button", { name: "Confirm import" });
+  await preview("My check-in", "");
+  await confirm.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await preview("Original label", "#energy #mood #energy #unknown");
+  await expect(page.getByText(/Survey · My check-in/u)).toBeVisible();
+  await confirm.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "My check-in", exact: true }).click();
+  const sliders = page.getByRole("slider");
+  await expect(sliders).toHaveCount(2);
+  await expect(sliders.first()).toHaveAccessibleName("Energy");
+  await sliders.last().press("End");
+  await page.getByRole("button", { name: "Save survey" }).click();
+  await expect(page.getByRole("button", { name: /#checkin #mood\(5\)/u })).toBeVisible();
+  await preview("Replacement", "#mood #energy");
+  await expect(confirm).toBeDisabled();
+});
