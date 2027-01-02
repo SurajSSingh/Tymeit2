@@ -26,10 +26,15 @@
     if (value.trim()) values.set(tag, value);
     else values.delete(tag);
   }
-  async function save() {
+  let confirming = $state(false);
+  async function save(mode: "save" | "review") {
     const answers = Array.from(values, ([tag, value]) => ({ tag, value }));
     const data = { tag: owner.tag, id, answers };
-    if (await journal.run(survey ? { type: "Survey", ...data, at } : { type: "Answer", ...data }))
+    if (mode === "review") {
+      if (await journal.review({ type: "Answer", ...data })) close();
+    } else if (
+      await journal.run(survey ? { type: "Survey", ...data, at } : { type: "Answer", ...data })
+    )
       close();
   }
 </script>
@@ -51,7 +56,7 @@
   class="grid gap-5"
   onsubmit={(event) => {
     event.preventDefault();
-    void save();
+    void save("save");
   }}
 >
   {#each fields ?? [] as question (question.tag)}
@@ -68,6 +73,16 @@
       />
     {/if}
   {/each}
+  {#if !survey}
+    <button
+      type="button"
+      class="btn new"
+      disabled={journal.busy || !values.size || Boolean(journal.draft)}
+      onclick={() => void save("review")}
+    >
+      {journal.draft ? "Finish the previous draft first" : "Edit in What’s up?"}
+    </button>
+  {/if}
   <div class="flex gap-3 pt-1">
     <button
       type="button"
@@ -78,7 +93,27 @@
       {survey ? "Cancel" : "Skip"}
     </button>
     <button class="btn primary flex-1 disabled:opacity-50" disabled={journal.busy || !values.size}>
-      {survey ? "Save survey" : "Save answers"}
+      {survey ? "Save survey" : "Save now"}
     </button>
   </div>
 </form>
+{#if !survey}
+  <div class="mt-3 text-center text-sm">
+    {#if confirming}
+      <p>Remove this saved duration and discard these answers?</p>
+      <button class="btn" onclick={() => (confirming = false)}>Keep session</button>
+      <button
+        class="btn text-red-600"
+        disabled={journal.busy}
+        onclick={async () => {
+          if (await journal.run({ type: "Delete", id })) close();
+        }}
+      >
+        Confirm discard
+      </button>
+    {:else}
+      <p class="text-muted">Closing keeps the time without answers.</p>
+      <button class="btn text-red-600" onclick={() => (confirming = true)}>Discard session</button>
+    {/if}
+  </div>
+{/if}

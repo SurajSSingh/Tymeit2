@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
 
   import type { Tracker } from "../platform/backend.ts";
+  import BoardTabs from "./BoardTabs.svelte";
   import type { Journal } from "./journal.svelte.ts";
   import TrackerTile from "./TrackerTile.svelte";
   let {
@@ -45,18 +46,7 @@
   <button class="icon add" aria-label="Add tracker" title="Add tracker" onclick={() => edit()}>
     <Plus size={27} />
   </button>
-  <div class="boards" role="group" aria-label="Boards">
-    {#each ["", ...boards] as board (board)}
-      <button
-        class="chip board"
-        title={board || "All trackers"}
-        aria-pressed={board === active}
-        onclick={() => (selected = board)}
-      >
-        <span class="truncate">{board || "All"}</span>
-      </button>
-    {/each}
-  </div>
+  <BoardTabs {boards} {active} select={(name) => (selected = name)} />
   {@render mobileImport()}
   <div
     class={[

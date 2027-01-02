@@ -72,23 +72,38 @@ const stopwatch: Check = Effect.gen(function* () {
   yield* expectEqual(result.status === "Ready" && result.entries[0]?.text, "#sleep(60) #rested(4)");
 });
 
-const suggestions: Check = Effect.gen(function* () {
-  const backend = yield* Backend;
-  const events = [1700000000, 1700086400].map((end) => ({ end, note: "#sleep(18000) #energy(3)" }));
-  const file = JSON.stringify({
-    events,
-    trackers: { sleep: { type: "timer" }, energy: { type: "range" } },
-  });
-  const preview = yield* backend.journal("", { type: "Import", file }, []);
-  if (preview.status === "Error") return yield* Effect.fail(preview.message);
-  const links = preview.report.suggestions.map((s) => s.link);
-  const linked = yield* backend.journal(preview.saved, { type: "LinkQuestions", links }, []);
-  yield* expectEqual(
-    linked.status === "Ready" &&
-      linked.series.find((s) => s.tracker.tag === "sleep")?.tracker.after?.[0]?.tag,
-    "energy",
-  );
-});
+const suggestions: Check = Effect.scoped(
+  Effect.gen(function* () {
+    const backend = yield* Backend;
+    const events = [1700000000, 1700086400].map((end) => ({
+      end,
+      note: "#sleep(18000) #energy(3)",
+    }));
+    const file = JSON.stringify({
+      events,
+      trackers: { sleep: { type: "timer" }, energy: { type: "range" } },
+    });
+    const messages: string[] = [];
+    const preview = yield* backend.preview(
+      "",
+      file,
+      [],
+      (message) => {
+        messages.push(message[0]);
+      },
+      yield* Effect.abortSignal,
+    );
+    yield* expectEqual(messages.length > 0, true);
+    if (preview.status === "Error") return yield* Effect.fail(preview.message);
+    const links = preview.report.suggestions.map((s) => s.link);
+    const linked = yield* backend.journal(preview.saved, { type: "LinkQuestions", links }, []);
+    yield* expectEqual(
+      linked.status === "Ready" &&
+        linked.series.find((s) => s.tracker.tag === "sleep")?.tracker.after?.[0]?.tag,
+      "energy",
+    );
+  }),
+);
 
 const stores: Check = Effect.gen(function* () {
   const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, "contract:");

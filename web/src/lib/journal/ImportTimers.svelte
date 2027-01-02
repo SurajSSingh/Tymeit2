@@ -18,6 +18,9 @@
   });
 </script>
 
+{#each preview.series.filter( (s) => report.defaults.includes(s.tracker.tag) ) as { tracker } (tracker.tag)}
+  <p>Restore default for {tracker.label} · {tracker.preset}</p>
+{/each}
 {#if report.running.length}
   <fieldset class="grid gap-2 rounded-xl bg-soft p-3">
     <legend class="sr-only">Running timers</legend>

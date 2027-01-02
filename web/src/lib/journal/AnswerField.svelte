@@ -38,7 +38,7 @@
 
   const picks = $derived(options(tracker));
   const scale = $derived(tracker.kind === "Scale");
-  const slider = $derived(survey && scale);
+  const slider = $derived(scale && (survey || tracker.preset !== undefined));
   const padding = $derived(scale ? "px-1" : "px-3");
   const columns = $derived(picks.length > 6 ? Math.ceil(picks.length / 2) : picks.length);
 </script>

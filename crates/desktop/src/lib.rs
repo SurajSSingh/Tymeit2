@@ -26,6 +26,7 @@ fn ipc() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::about,
             commands::journal,
+            commands::preview,
             storage::storage_get,
             storage::storage_set,
             storage::storage_compare_exchange,

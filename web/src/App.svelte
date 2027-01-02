@@ -6,9 +6,11 @@
   import Composer from "#lib/journal/Composer.svelte";
   import DayHeading from "#lib/journal/DayHeading.svelte";
   import Editor from "#lib/journal/Editor.svelte";
+  import ImportNotice from "#lib/journal/ImportNotice.svelte";
   import { Journal, localDate, today } from "#lib/journal/journal.svelte.ts";
   import Navigation, { type Tab } from "#lib/journal/Navigation.svelte";
   import type { Panel } from "#lib/journal/panel.ts";
+  import SaveNotice from "#lib/journal/SaveNotice.svelte";
   import Stats from "#lib/journal/Stats.svelte";
   import Timeline from "#lib/journal/Timeline.svelte";
   import UpdateNotice from "#lib/journal/UpdateNotice.svelte";
@@ -24,14 +26,16 @@
   const canCompose = $derived((tab === "Track" || tab === "Timeline") && journal.view);
   const current = $derived(journal.day === date);
   const noteDay = $derived(current ? "" : journal.day);
-  const updateBusy = $derived(journal.busy || Boolean(panel) || !journal.view);
+  const updateBusy = $derived(journal.busy || Boolean(panel || journal.job) || !journal.view);
   const error = $derived(!panel && journal.error);
   let notice = $state("");
+  let stopped = $state.raw<Entry>();
   let timeout: ReturnType<typeof setTimeout>;
-  function notify(message: string) {
+  function notify(message: string, stop?: Entry) {
+    stopped = stop;
     notice = message;
     clearTimeout(timeout);
-    timeout = setTimeout(() => (notice = ""), 2200);
+    timeout = setTimeout(() => (notice = ""), stop ? 8000 : 2200);
   }
   onMount(() => {
     void journal.load().catch(() => {
@@ -45,6 +49,7 @@
       }
     }, 1000);
     return () => {
+      journal.cancelImport();
       clearInterval(clock);
       clearTimeout(timeout);
     };
@@ -58,8 +63,8 @@
       : new Date(journal.day + "T" + localDate(Date.now()).slice(11)).getTime();
   }
   function close() {
+    if (panel?.kind === "backup") journal.cancelImport();
     panel = undefined;
-    journal.preview = undefined;
     journal.error = "";
   }
   async function add(note: string) {
@@ -80,19 +85,23 @@
       await add("#" + t.tag);
       return;
     }
-    if (t.kind === "Timer" && current) {
-      const id = crypto.randomUUID();
-      const at = Date.now();
-      if (!(await journal.run({ type: "Timer", tag: t.tag, id, at }))) return;
-      if (journal.view?.report.questions.length) {
-        notice = "";
-        panel = { kind: "followup", tracker: t, id, at };
-      } else {
-        notify(t.label + (t.started ? " saved" : " started"));
-      }
-      return;
-    }
+    if (t.kind === "Timer" && current) return toggleTimer(t);
     panel = { kind: "log", tracker: t, at: stamp() };
+  }
+  async function toggleTimer(t: Tracker) {
+    const id = crypto.randomUUID();
+    const at = Date.now();
+    if (!(await journal.run({ type: "Timer", tag: t.tag, id, at }))) return;
+    if (journal.view?.report.questions.length) {
+      notice = "";
+      panel = { kind: "followup", tracker: t, id, at };
+    } else {
+      const stop = t.started ? journal.recentEntry(id) : undefined;
+      notify(t.label + (t.started ? " saved" : " started"), stop);
+    }
+  }
+  function editTracker(t?: Tracker) {
+    panel = t?.started ? { kind: "discard", tracker: t } : { kind: "tracker", tracker: t };
   }
   function edit(entry: Entry) {
     panel = { kind: "log", entry, at: entry.at };
@@ -133,7 +142,8 @@
     </button>
   {/snippet}
   <div class="flex min-w-0 flex-col">
-    <UpdateNotice busy={updateBusy} draft={Boolean(text)} more={tab === "More"} />
+    <ImportNotice {journal} hidden={Boolean(panel)} show={() => (panel = { kind: "backup" })} />
+    <UpdateNotice busy={updateBusy} draft={Boolean(text || journal.draft)} more={tab === "More"} />
     {#key tab}
       <main class="min-h-0 flex-1 overflow-y-auto">
         <div class="shell">
@@ -151,13 +161,7 @@
               Opening journal…
             </p>
           {:else if tab === "Track"}
-            <Board
-              {journal}
-              {now}
-              {current}
-              edit={(t) => (panel = { kind: "tracker", tracker: t })}
-              log={(t) => void log(t)}
-            >
+            <Board {journal} {now} {current} edit={editTracker} log={(t) => void log(t)}>
               {#snippet dateControls()}
                 <DayHeading {journal} {tab} {date} {current} {changeDate} />
               {/snippet}
@@ -218,18 +222,14 @@
       </main>
     {/key}
     {#if canCompose}
-      <Composer {add} bind:text busy={journal.busy} day={noteDay} />
+      <Composer {journal} {add} bind:text busy={journal.busy} day={noteDay} />
     {/if}
   </div>
 </div>
-{#if notice}<p
-    role="status"
-    class="pointer-events-none fixed bottom-36 left-1/2 z-20 -translate-x-1/2 rounded-full bg-ink px-5 py-3 text-sm font-medium text-card shadow-lg lg:bottom-24"
-  >
-    {notice}
-  </p>{/if}
+<SaveNotice {notice} {journal} stop={stopped} dismiss={() => (notice = "")} />
 {#if panel}<Editor
     {panel}
+    hide={() => (panel = undefined)}
     {journal}
     {close}
     complete={() => {

@@ -11,6 +11,8 @@
     value: string;
     change: (value: string) => void;
   } = $props();
+  const initial = $derived(tracker.preset ?? tracker.min);
+  const display = $derived(value ? value + " ×" : String(tracker.preset ?? "—"));
 </script>
 
 <div class="flex items-center gap-3">
@@ -22,7 +24,7 @@
     min={tracker.min}
     max={tracker.max}
     step={tracker.step}
-    value={value || tracker.min}
+    value={value || initial}
     aria-valuetext={value || "Unanswered"}
     oninput={(event) => change(event.currentTarget.value)}
     onclick={(event) => change(event.currentTarget.value)}
@@ -31,9 +33,10 @@
   <button
     class="min-h-11 min-w-16 rounded-xl bg-soft px-2 font-bold text-primary"
     type="button"
-    aria-label={value ? "Clear " + prompt : "Use minimum for " + prompt}
-    onclick={() => change(value ? "" : String(tracker.min))}
+    aria-pressed={Boolean(value)}
+    aria-label={value ? "Clear " + prompt : "Use " + initial + " for " + prompt}
+    onclick={() => change(value ? "" : String(initial))}
   >
-    {value ? value + " ×" : "—"}
+    {display}
   </button>
 </div>

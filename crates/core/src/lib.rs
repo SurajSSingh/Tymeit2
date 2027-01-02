@@ -7,4 +7,4 @@ mod about;
 pub use about::{About, about};
 
 mod journal;
-pub use journal::{Action, JournalView, journal};
+pub use journal::{Action, JournalView, journal, preview};

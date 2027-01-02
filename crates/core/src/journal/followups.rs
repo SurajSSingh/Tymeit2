@@ -167,14 +167,8 @@ impl Tracker {
                 if self.kind == Kind::Count && (n < 0.0 || n.fract() != 0.0) {
                     return Err("Enter a whole count of zero or more.");
                 }
-                if self.kind == Kind::Scale {
-                    let steps = (n - self.min) / self.step;
-                    if !(self.min..=self.max).contains(&n)
-                        || !steps.is_finite()
-                        || (steps - steps.round()).abs() > 1e-7
-                    {
-                        return Err("Choose a value on the scale.");
-                    }
+                if self.kind == Kind::Scale && !self.on_scale(n) {
+                    return Err("Choose a value on the scale.");
                 }
                 Ok(format!("#{tag}({n})"))
             }

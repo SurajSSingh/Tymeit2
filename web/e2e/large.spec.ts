@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 
+import type { Page } from "@playwright/test";
 import { Schema } from "effect";
 
 import { expect, test } from "./test.ts";
@@ -38,8 +39,8 @@ function fixture() {
   return Buffer.from(JSON.stringify({ trackers, events }));
 }
 
-function journalSize() {
-  return new Promise<number>((resolve, reject) => {
+function journalRecord() {
+  return new Promise<{ bytes: number; revision: string }>((resolve, reject) => {
     const open = indexedDB.open("tymeit");
     open.addEventListener("error", () => {
       reject(new Error("Open failed"));
@@ -50,11 +51,25 @@ function journalSize() {
       request.onsuccess = () => {
         const value: unknown = request.result;
         db.close();
-        if (typeof value === "string") resolve(new Blob([value]).size);
+        if (typeof value === "string")
+          resolve({ bytes: new Blob([value]).size, revision: value.split("\n", 1).join("") });
         else reject(new Error("No journal"));
       };
     };
   });
+}
+
+async function removeRecent(page: Page) {
+  // Bound the actual record read and replaced on each tap, independent of CI speed.
+  const { bytes, revision } = await page.evaluate(journalRecord);
+  expect(bytes).toBeLessThan(256 * 1024);
+  await page.getByLabel("Quick note").fill("Accidental log");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await page.getByText("Accidental log").click();
+  await page.getByRole("button", { name: "Delete entry" }).click();
+  await page.getByRole("button", { name: "Confirm deletion" }).click();
+  await expect(page.getByText("Accidental log")).toHaveCount(0);
+  expect((await page.evaluate(journalRecord)).revision).toBe(revision);
 }
 
 test("timer and survey with 53000 entries", async ({ page }) => {
@@ -77,9 +92,7 @@ test("timer and survey with 53000 entries", async ({ page }) => {
   await stop.click();
   await focus.waitFor();
   console.log("start / stop ms", middle - start, Date.now() - middle);
-  // Bound the actual record read and replaced on each tap, independent of CI speed.
-  const bytes = await page.evaluate(journalSize);
-  expect(bytes).toBeLessThan(256 * 1024);
+  await removeRecent(page);
   await page.getByRole("button", { name: "Check in", exact: true }).click();
   const sliders = page.getByRole("slider");
   await expect(sliders).toHaveCount(3);

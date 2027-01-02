@@ -23,3 +23,12 @@ The board SHALL offer visible tracker search and distinguish active timers and l
 
 - **WHEN** I record two glasses and search for water on the Health board
 - **THEN** Water shows 2 glasses in a highlighted tile and Coffee is filtered out
+
+### Requirement: Arrange board tabs
+
+Track SHALL offer controls to reorder board tabs on this device and keep All first.
+
+#### Scenario: Move Health
+
+- **WHEN** I move Health ahead of Work and reload
+- **THEN** Health remains ahead of Work and the same trackers are on both boards

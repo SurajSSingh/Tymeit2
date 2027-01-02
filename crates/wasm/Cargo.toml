@@ -17,6 +17,7 @@ serde.workspace = true
 # Its default, JSON, gives JavaScript the same values as Tauri does.
 tsify = "0.5.8"
 wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
 wasm-tracing = "2.1.0"
 
 # Only for the program that builds the package, in `src/main.rs`.

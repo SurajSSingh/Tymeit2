@@ -19,6 +19,14 @@ pub(super) struct Source {
     fields: BTreeMap<String, Value>,
 }
 
+fn count(progress: &dyn Fn(String, u32, u32), label: &str, index: usize, total: usize) {
+    progress(
+        label.to_owned(),
+        u32::try_from(index).unwrap_or(u32::MAX),
+        u32::try_from(total).unwrap_or(u32::MAX),
+    );
+}
+
 fn placed(row: &Value) -> bool {
     matches!((number(&row["lat"]),number(&row["lng"])),(Some(lat),Some(lng)) if (lat!=0.0 || lng!=0.0) && lat.abs()<=90.0 && lng.abs()<=180.0)
 }
@@ -157,7 +165,8 @@ fn definition(key: &str, t: &Value, board: String, report: &mut Report) -> Optio
     } else {
         0.0
     };
-    let tracker = Tracker {
+    let mut tracker = Tracker {
+        preset: None,
         label: t["label"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
@@ -176,6 +185,7 @@ fn definition(key: &str, t: &Value, board: String, report: &mut Report) -> Optio
         picks,
         board,
     };
+    tracker.preset = number(&t["default"]).filter(|n| tracker.on_scale(*n));
     tracker.check().ok().map(|()| tracker)
 }
 
@@ -301,6 +311,7 @@ impl Nomie {
         existing: &super::Sources,
         report: &mut Report,
         exclusions: &mut Exclusions,
+        progress: &dyn Fn(String, u32, u32),
     ) -> Journal {
         let mut trackers = Vec::new();
         let mut entries = Vec::new();
@@ -341,7 +352,11 @@ impl Nomie {
         }
         let surveys = self.survey_timers(&trackers);
         let mut sources = BTreeMap::new();
-        for row in self.rows {
+        let total = self.rows.len();
+        for (index, row) in self.rows.into_iter().enumerate() {
+            if index.is_multiple_of(500) {
+                count(progress, "Reading Nomie records", index, total);
+            }
             if let Some(mut e) = log(&row, report) {
                 let source = Source::read(&e, &row, &surveys);
                 source.identify(&mut e, &sources, existing);
@@ -440,17 +455,25 @@ impl Journal {
         }
     }
 
-    pub(super) fn merge(&mut self, file: &str) -> Check<Report> {
+    pub(super) fn merge(
+        &mut self,
+        file: &str,
+        progress: &dyn Fn(String, u32, u32),
+    ) -> Check<Report> {
         let file = file.trim_start_matches('\u{feff}');
+        progress("Parsing backup…".into(), 0, 0);
         let data: Value = serde_json::from_str(file)
             .map_err(|_error| "Cannot read this JSON. Try exporting the backup again.")?;
         let mut report = Report::default();
         let mut exclusions = Exclusions::default();
         let mut other = if data.get("tymeit").is_some() {
+            drop(data);
             Self::read(file)?
         } else {
             report.nomie = true;
-            Nomie::read(&data, &mut report)?.convert(&self.sources, &mut report, &mut exclusions)
+            let nomie = Nomie::read(&data, &mut report)?;
+            drop(data);
+            nomie.convert(&self.sources, &mut report, &mut exclusions, progress)
         };
         if other.trackers.is_empty() && other.entries.is_empty() {
             return Err("No valid notes or trackers found.");
@@ -462,7 +485,13 @@ impl Journal {
             .map(|(i, e)| (e.id.clone(), i))
             .collect();
         let mut imported = BTreeSet::new();
-        for e in other.entries {
+        // Identify reused Nomie IDs in the original file order before prioritizing recent notes.
+        other.entries.sort_by(|a, b| b.at.total_cmp(&a.at));
+        let total = other.entries.len();
+        for (index, e) in other.entries.into_iter().enumerate() {
+            if index.is_multiple_of(500) {
+                count(progress, "Merging newest first", index, total);
+            }
             imported.insert(e.id.clone());
             if let Some(old) = ids.get(&e.id).and_then(|i| self.entries.get(*i)) {
                 if old.text == e.text && old.at.to_bits() == e.at.to_bits() {
@@ -491,6 +520,12 @@ impl Journal {
         for mut t in other.trackers {
             t.after.retain(|q| !local_timers.contains(&q.tag));
             if let Ok(local) = self.tracker(&t.tag) {
+                if local.preset.is_none()
+                    && let Some(value) = t.preset.filter(|n| local.on_scale(*n))
+                {
+                    local.preset = Some(value);
+                    report.defaults.push(t.tag.clone());
+                }
                 // Early imports saved the note tile without its template.
                 if report.nomie
                     && t.kind == Kind::Note
@@ -517,7 +552,13 @@ impl Journal {
                 report.trackers = report.trackers.saturating_add(1);
             }
         }
+        progress(
+            format!("Checking measurements · {total} entries processed"),
+            0,
+            0,
+        );
         self.check_imported_values(&imported, &mut report);
+        progress("Finding recurring timer questions…".into(), 0, 0);
         report.suggestions = self.suggestions(&imported, &exclusions);
         Ok(report)
     }
