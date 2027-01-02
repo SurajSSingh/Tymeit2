@@ -8,7 +8,7 @@ export type Outcome<T, E> = { status: "ok"; data: T } | { status: "error"; error
 /**
  * A single request against a saved journal. All timestamps are epoch milliseconds.
  */
-export type Action = { type: "Open" } | { type: "Import"; file: string } | { type: "LinkQuestions"; links: QuestionLink[] } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "SetupTimers" } | { type: "Answer"; tag: string; id: string; answers: Answer[] } | { type: "Timer"; tag: string; at: number; id: string };
+export type Action = { type: "Open" } | { type: "Import"; file: string } | { type: "LinkQuestions"; links: QuestionLink[]; dismiss?: string[] } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "SetupTimers" } | { type: "Answer"; tag: string; id: string; answers: Answer[] } | { type: "Timer"; tag: string; at: number; id: string };
 
 /**
  * The complete candidate state or an error with no state to commit.
@@ -52,6 +52,16 @@ export interface Report {
     duplicates: number;
     skipped: number;
     converted: number;
+    variants: number;
+    conflicts: number;
+    unparsed: number;
+    placeholders: number;
+    locations: number;
+    undated: number;
+    empty: number;
+    retained: string[];
+    running: string[];
+    nomie: boolean;
     surveys: string[];
     suggestions: Suggestion[];
     questions: Question[];

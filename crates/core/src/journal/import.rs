@@ -5,8 +5,76 @@ use super::{
     BTreeMap, BTreeSet, Check, Entry, Journal, Kind, Question, Report, Tracker, readings,
     valid_time,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Source {
+    original: String,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) placeholders: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    fields: BTreeMap<String, Value>,
+}
+
+fn placed(row: &Value) -> bool {
+    matches!((number(&row["lat"]),number(&row["lng"])),(Some(lat),Some(lng)) if (lat!=0.0 || lng!=0.0) && lat.abs()<=90.0 && lng.abs()<=180.0)
+}
+
+fn fingerprint(e: &Entry) -> String {
+    let mut hash = Sha256::new();
+    hash.update(e.at.to_bits().to_be_bytes());
+    hash.update(e.text.as_bytes());
+    hex::encode(hash.finalize())
+}
+
+impl Source {
+    fn read(e: &Entry, row: &Value, surveys: &BTreeMap<String, BTreeSet<String>>) -> Self {
+        let mut placeholders = BTreeSet::new();
+        for (tag, _) in readings(&e.text) {
+            if let Some(timers) = surveys.get(&tag) {
+                for (name, value) in readings(&e.text) {
+                    if timers.contains(&name) && value == Some("1") {
+                        placeholders.insert(name);
+                    }
+                }
+            }
+        }
+        let fields = [
+            "lat", "lng", "location", "offset", "start", "score", "modified", "source", "pinned",
+        ]
+        .into_iter()
+        .filter_map(|key| {
+            row.get(key)
+                .filter(|v| !v.is_null())
+                .map(|v| (key.to_owned(), v.clone()))
+        })
+        .collect();
+        Self {
+            original: fingerprint(e),
+            placeholders,
+            fields,
+        }
+    }
+
+    // An edit changes the displayed text, never the identity of the source row.
+    fn identify(&self, e: &mut Entry, incoming: &super::Sources, existing: &super::Sources) {
+        if !e.id.starts_with("nomie:") {
+            return;
+        }
+        let variant = format!("variant:{}:{}", self.original, e.id);
+        if existing.contains_key(&variant)
+            || existing
+                .get(&e.id)
+                .or_else(|| incoming.get(&e.id))
+                .is_some_and(|s| s.original != self.original)
+        {
+            e.id = variant;
+        }
+    }
+}
 
 fn number(v: &Value) -> Option<f64> {
     v.as_f64()
@@ -26,13 +94,26 @@ fn timestamp(v: &Value) -> Option<f64> {
     valid_time(ms).then_some(ms)
 }
 
-fn log(row: &Value) -> Option<Entry> {
-    let at = timestamp(&row["end"]).or_else(|| timestamp(&row["start"]))?;
-    let text = row["note"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .or_else(|| row["notes"].as_str())?
-        .to_owned();
+fn log(row: &Value, report: &mut Report) -> Option<Entry> {
+    let Some(at) = timestamp(&row["end"]).or_else(|| timestamp(&row["start"])) else {
+        report.undated = report.undated.saturating_add(1);
+        return None;
+    };
+    let text = [&row["note"], &row["notes"]]
+        .into_iter()
+        .filter_map(Value::as_str)
+        .find(|s| !s.trim().is_empty());
+    let text = if placed(row) {
+        report.locations = report.locations.saturating_add(1);
+        text.or_else(|| row["location"].as_str().filter(|s| !s.trim().is_empty()))
+            .unwrap_or("Location")
+    } else if let Some(text) = text {
+        text
+    } else {
+        report.empty = report.empty.saturating_add(1);
+        return None;
+    }
+    .to_owned();
     let key = row["_id"].as_str().filter(|s| !s.is_empty());
     let id = key.map_or_else(|| format!("legacy:{at}:{text}"), |id| format!("nomie:{id}"));
     let e = Entry { id, at, text };
@@ -128,6 +209,17 @@ impl Nomie {
                             report.skipped = report.skipped.saturating_add(1);
                         }
                     }
+                    _ if file.as_array().is_some_and(|rows| {
+                        rows.iter().any(|r| {
+                            (r.get("note").is_some() || r.get("notes").is_some())
+                                && (r.get("end").is_some() || r.get("start").is_some())
+                        })
+                    }) =>
+                    {
+                        if let Some(rows) = file.as_array() {
+                            source.rows.extend_from_slice(rows);
+                        }
+                    }
                     _ => (),
                 }
             }
@@ -174,7 +266,39 @@ impl Nomie {
         }
     }
 
-    fn convert(mut self, report: &mut Report, exclusions: &mut Exclusions) -> Journal {
+    fn survey_timers(&self, trackers: &[Tracker]) -> BTreeMap<String, BTreeSet<String>> {
+        let timers: BTreeSet<_> = trackers
+            .iter()
+            .filter(|t| t.kind == Kind::Timer)
+            .map(|t| &t.tag)
+            .collect();
+        self.definitions
+            .iter()
+            .filter(|(_, t)| t["type"] == "note")
+            .filter_map(|(key, t)| {
+                let template = t["note"].as_str()?;
+                let tag = t["tag"]
+                    .as_str()
+                    .unwrap_or(key)
+                    .trim_start_matches('#')
+                    .to_lowercase();
+                Some((
+                    tag,
+                    readings(template)
+                        .map(|(tag, _)| tag)
+                        .filter(|name| timers.contains(name))
+                        .collect(),
+                ))
+            })
+            .collect()
+    }
+
+    fn convert(
+        mut self,
+        existing: &super::Sources,
+        report: &mut Report,
+        exclusions: &mut Exclusions,
+    ) -> Journal {
         let mut trackers = Vec::new();
         let mut entries = Vec::new();
         let log_only = self.definitions.is_empty();
@@ -207,8 +331,13 @@ impl Nomie {
                 attach_survey(&mut trackers, template);
             }
         }
+        let surveys = self.survey_timers(&trackers);
+        let mut sources = BTreeMap::new();
         for row in self.rows {
-            if let Some(e) = log(&row) {
+            if let Some(mut e) = log(&row, report) {
+                let source = Source::read(&e, &row, &surveys);
+                source.identify(&mut e, &sources, existing);
+                sources.entry(e.id.clone()).or_insert(source);
                 entries.push(e);
             } else {
                 report.skipped = report.skipped.saturating_add(1);
@@ -235,6 +364,7 @@ impl Nomie {
         }
         Journal {
             tymeit: 1,
+            sources,
             trackers,
             entries,
         }
@@ -277,30 +407,67 @@ fn attach_survey(trackers: &mut [Tracker], template: &str) {
 }
 
 impl Journal {
+    fn check_imported_values(&self, ids: &BTreeSet<String>, report: &mut Report) {
+        let trackers: BTreeMap<_, _> = self.trackers.iter().map(|t| (&t.tag, t)).collect();
+        for e in self.entries.iter().filter(|e| ids.contains(&e.id)) {
+            if let Some(source) = self.sources.get(&e.id) {
+                for _ in &source.placeholders {
+                    report.placeholders = report.placeholders.saturating_add(1);
+                }
+            }
+            for (tag, value) in super::interpreted(e, &self.sources) {
+                if value.is_some()
+                    && trackers
+                        .get(&tag)
+                        .is_none_or(|t| super::measurement(t, value).is_none())
+                {
+                    report.unparsed = report.unparsed.saturating_add(1);
+                }
+            }
+        }
+    }
+
     pub(super) fn merge(&mut self, file: &str) -> Check<Report> {
         let file = file.trim_start_matches('\u{feff}');
         let data: Value = serde_json::from_str(file)
             .map_err(|_error| "Cannot read this JSON. Try exporting the backup again.")?;
         let mut report = Report::default();
         let mut exclusions = Exclusions::default();
-        let other = if data.get("tymeit").is_some() {
+        let mut other = if data.get("tymeit").is_some() {
             Self::read(file)?
         } else {
-            Nomie::read(&data, &mut report)?.convert(&mut report, &mut exclusions)
+            report.nomie = true;
+            Nomie::read(&data, &mut report)?.convert(&self.sources, &mut report, &mut exclusions)
         };
         if other.trackers.is_empty() && other.entries.is_empty() {
             return Err("No valid notes or trackers found.");
         }
-        let mut ids: BTreeSet<_> = self.entries.iter().map(|e| e.id.clone()).collect();
+        let mut ids: BTreeMap<_, _> = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.id.clone(), i))
+            .collect();
         let mut imported = BTreeSet::new();
         for e in other.entries {
             imported.insert(e.id.clone());
-            if ids.insert(e.id.clone()) {
-                self.entries.push(e);
-                report.added = report.added.saturating_add(1);
-            } else {
-                report.duplicates = report.duplicates.saturating_add(1);
+            if let Some(old) = ids.get(&e.id).and_then(|i| self.entries.get(*i)) {
+                if old.text == e.text && old.at.to_bits() == e.at.to_bits() {
+                    report.duplicates = report.duplicates.saturating_add(1);
+                } else {
+                    report.conflicts = report.conflicts.saturating_add(1);
+                }
+                continue;
             }
+            if e.id.starts_with("variant:") {
+                report.variants = report.variants.saturating_add(1);
+            }
+            if let Some(source) = other.sources.remove(&e.id) {
+                self.sources.insert(e.id.clone(), source);
+            }
+            ids.insert(e.id.clone(), self.entries.len());
+            self.entries.push(e);
+            report.added = report.added.saturating_add(1);
         }
         let local_timers: BTreeSet<_> = self
             .trackers
@@ -310,8 +477,11 @@ impl Journal {
             .collect();
         for mut t in other.trackers {
             if self.tracker(&t.tag).is_ok() {
-                report.duplicates = report.duplicates.saturating_add(1);
+                report.retained.push(t.tag);
             } else {
+                if t.started != 0.0 {
+                    report.running.push(t.tag.clone());
+                }
                 t.after.retain(|q| !local_timers.contains(&q.tag));
                 if !t.after.is_empty() {
                     report.surveys.push(t.tag.clone());
@@ -320,6 +490,7 @@ impl Journal {
                 report.trackers = report.trackers.saturating_add(1);
             }
         }
+        self.check_imported_values(&imported, &mut report);
         report.suggestions = self.suggestions(&imported, &exclusions);
         Ok(report)
     }

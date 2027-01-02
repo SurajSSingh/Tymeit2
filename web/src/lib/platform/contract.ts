@@ -4,7 +4,7 @@ import { KeyValueStore } from "effect/persistence";
 
 import { Backend } from "./backend.ts";
 import { Notifications } from "./notifications.ts";
-import type { Platform } from "./platform.ts";
+import { AtomicWrite, type Platform } from "./platform.ts";
 
 class Mismatch extends Schema.TaggedError<Mismatch, { readonly brand: unique symbol }>()(
   "Mismatch",
@@ -87,6 +87,15 @@ const stores: Check = Effect.gen(function* () {
   yield* expectEqual(yield* store.get("a"), undefined);
   yield* store.remove("a");
 
+  const writer = yield* AtomicWrite;
+  const results = yield* Effect.forEach(
+    ["1", "2"],
+    (value) => writer.replace("contract:a", undefined, value),
+    { concurrency: "unbounded" },
+  );
+  yield* expectEqual(results.filter(Boolean).length, 1);
+  yield* expectEqual(yield* store.get("a"), results[0] === true ? "1" : "2");
+  yield* expectEqual(yield* writer.replace("contract:a", "stale", "3"), false);
   yield* store.set("a", "1");
   yield* store.set("a", 'ünï\n"quoted"');
   yield* store.set("b", "2");

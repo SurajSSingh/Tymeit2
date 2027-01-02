@@ -1,10 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { Layer } from "effect";
-import { KeyValueStore } from "effect/persistence";
 import { page } from "vite-plus/test/browser";
 
 import { WebPlatform } from "#lib/platform/web/index.ts";
+import { webStorage } from "#lib/platform/web/storage.ts";
 import Root from "#lib/Root.svelte";
 
 import App from "./App.svelte";
@@ -28,7 +28,10 @@ it("keeps the last tracker and the quick note reachable on a short phone", async
 });
 
 it("shows the recorded amount while filtering the Health board", async () => {
-  render(Root, { component: App, platform: Layer.merge(WebPlatform, KeyValueStore.layerMemory) });
+  render(Root, {
+    component: App,
+    platform: Layer.merge(WebPlatform, webStorage(crypto.randomUUID())),
+  });
   const input = await screen.findByLabelText("Quick note");
   await fireEvent.input(input, { target: { value: "Lunch #water(2)" } });
   await fireEvent.click(screen.getByRole("button", { name: "Save note" }));
@@ -44,7 +47,7 @@ it("shows the recorded amount while filtering the Health board", async () => {
 function openJournal() {
   return render(Root, {
     component: App,
-    platform: Layer.merge(WebPlatform, KeyValueStore.layerMemory),
+    platform: Layer.merge(WebPlatform, webStorage(crypto.randomUUID())),
   });
 }
 

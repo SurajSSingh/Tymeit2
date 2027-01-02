@@ -3,6 +3,7 @@
 mod followups;
 mod import;
 mod patterns;
+mod values;
 
 use followups::{Answer, Question, TimerEvent};
 use patterns::{QuestionLink, Suggestion};
@@ -27,6 +28,9 @@ pub enum Action {
     LinkQuestions {
         /// Timer and tracker pairs chosen in the preview.
         links: Vec<QuestionLink>,
+        /// Incoming timer starts declined in the preview.
+        #[serde(default)]
+        dismiss: Vec<String>,
     },
     /// Add a note.
     Add(Entry),
@@ -129,6 +133,16 @@ pub struct Report {
     duplicates: u32,
     skipped: u32,
     converted: u32,
+    variants: u32,
+    conflicts: u32,
+    unparsed: u32,
+    placeholders: u32,
+    locations: u32,
+    undated: u32,
+    empty: u32,
+    retained: Vec<String>,
+    running: Vec<String>,
+    nomie: bool,
     surveys: Vec<String>,
     suggestions: Vec<Suggestion>,
     questions: Vec<Question>,
@@ -161,7 +175,7 @@ pub enum JournalView {
         /// Timer intervals derived from completed entries.
         spans: Vec<Span>,
         /// Import details and questions triggered by this action.
-        report: Report,
+        report: Box<Report>,
     },
     /// The existing journal should remain unchanged.
     Error {
@@ -175,6 +189,8 @@ struct Journal {
     tymeit: u8,
     trackers: Vec<Tracker>,
     entries: Vec<Entry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    sources: BTreeMap<String, import::Source>,
 }
 
 type Check<T> = Result<T, &'static str>;
@@ -289,7 +305,16 @@ impl Journal {
             Action::Open => (),
             Action::SetupTimers => return self.setup_timers(),
             Action::Import { file } => return self.merge(&file),
-            Action::LinkQuestions { links } => self.link_questions(links)?,
+            Action::LinkQuestions { links, dismiss } => {
+                for tag in dismiss {
+                    let timer = self.tracker(&tag)?;
+                    if timer.started == 0.0 {
+                        return Err("No running timer to dismiss.");
+                    }
+                    timer.started = 0.0;
+                }
+                self.link_questions(links)?;
+            }
             Action::Add(e) => self.add(e)?,
             Action::Edit(e) => {
                 e.check()?;
@@ -298,9 +323,17 @@ impl Journal {
                     .iter_mut()
                     .find(|old| old.id == e.id)
                     .ok_or("Entry not found.")?;
+                if old.text != e.text
+                    && let Some(source) = self.sources.get_mut(&e.id)
+                {
+                    source.placeholders.clear();
+                }
                 *old = e;
             }
-            Action::Delete { id } => self.entries.retain(|e| e.id != id),
+            Action::Delete { id } => {
+                self.sources.remove(&id);
+                self.entries.retain(|e| e.id != id);
+            }
             Action::Create(t) => {
                 t.check()?;
                 if self.tracker(&t.tag).is_ok() {
@@ -368,7 +401,19 @@ fn seconds(text: &str) -> Option<f64> {
     (elapsed.is_finite() && elapsed >= 0.0).then_some(elapsed)
 }
 
-fn spans(entries: &[Entry], trackers: &[Tracker]) -> Vec<Span> {
+type Sources = BTreeMap<String, import::Source>;
+
+fn interpreted<'a>(
+    e: &'a Entry,
+    sources: &'a Sources,
+) -> impl Iterator<Item = (String, Option<&'a str>)> {
+    let source = sources.get(&e.id);
+    readings(&e.text).filter(move |(tag, value)| {
+        !(*value == Some("1") && source.is_some_and(|s| s.placeholders.contains(tag)))
+    })
+}
+
+fn spans(entries: &[Entry], trackers: &[Tracker], sources: &Sources) -> Vec<Span> {
     let timers: BTreeSet<_> = trackers
         .iter()
         .filter(|t| t.kind == Kind::Timer)
@@ -376,7 +421,7 @@ fn spans(entries: &[Entry], trackers: &[Tracker]) -> Vec<Span> {
         .collect();
     let mut result = Vec::new();
     for e in entries {
-        for (tag, value) in readings(&e.text) {
+        for (tag, value) in interpreted(e, sources) {
             if timers.contains(&tag)
                 && let Some(elapsed) = value.and_then(seconds)
             {
@@ -395,19 +440,22 @@ fn spans(entries: &[Entry], trackers: &[Tracker]) -> Vec<Span> {
     result
 }
 
-fn measurement(kind: &Kind, text: Option<&str>) -> Option<f64> {
-    match kind {
+fn measurement(tracker: &Tracker, text: Option<&str>) -> Option<f64> {
+    match tracker.kind {
         Kind::Timer => seconds(text?),
         Kind::Choice | Kind::Note => Some(1.0),
-        Kind::Count | Kind::Number | Kind::Scale => text
-            .unwrap_or("1")
-            .parse::<f64>()
-            .ok()
-            .filter(|v| v.is_finite()),
+        Kind::Count | Kind::Number | Kind::Scale => {
+            values::amount(text.unwrap_or("1"), &tracker.unit)
+        }
     }
 }
 
-fn totals(entries: &[Entry], trackers: Vec<Tracker>, days: &[f64]) -> Vec<Series> {
+fn totals(
+    entries: &[Entry],
+    trackers: Vec<Tracker>,
+    days: &[f64],
+    sources: &Sources,
+) -> Vec<Series> {
     let n = days.len().saturating_sub(1);
     let mut series: Vec<_> = trackers
         .into_iter()
@@ -428,9 +476,9 @@ fn totals(entries: &[Entry], trackers: Vec<Tracker>, days: &[f64]) -> Vec<Series
         else {
             continue;
         };
-        for (tag, value) in readings(&e.text) {
+        for (tag, value) in interpreted(e, sources) {
             if let Some(series) = by_tag.get_mut(&tag)
-                && let Some(value) = measurement(&series.tracker.kind, value)
+                && let Some(value) = measurement(&series.tracker, value)
                 && let Some(total) = series.days.get_mut(day)
                 && let Some(count) = series.counts.get_mut(day)
             {
@@ -464,14 +512,14 @@ fn run(saved: &str, action: Action, days: &[f64]) -> Check<JournalView> {
     data.check_questions()?;
     data.entries.sort_by(|a, b| b.at.total_cmp(&a.at));
     let saved = serde_json::to_string(&data).map_err(|_error| "Could not prepare a backup.")?;
-    let spans = spans(&data.entries, &data.trackers);
-    let series = totals(&data.entries, data.trackers, days);
+    let spans = spans(&data.entries, &data.trackers, &data.sources);
+    let series = totals(&data.entries, data.trackers, days, &data.sources);
     Ok(JournalView::Ready {
         saved,
         entries: data.entries,
         series,
         spans,
-        report,
+        report: Box::new(report),
     })
 }
 
@@ -815,5 +863,52 @@ mod tests {
                 JournalView::Error { .. }
             ));
         }
+    }
+    #[test]
+    fn preserves_variants_across_reordered_books_edits_and_restore() {
+        let row = |note| json!({"_id":"same","note":note,"end":1_700_000_010});
+        let bring = |events: Value| json!({"type":"Import","file":events.to_string()});
+        let initial = request("", bring(json!([row("a"), row("b"), row("a")])));
+        assert_eq!(initial["report"]["added"], 2);
+        assert_eq!(initial["report"]["duplicates"], 1);
+        assert_eq!(initial["report"]["variants"], 1);
+        let edited = request(
+            saved(&initial),
+            json!({"type":"Edit","at":1_700_000_010_000_u64,"id":"nomie:same","text":"correction"}),
+        );
+        let restored = request("", bring(serde_json::from_str(saved(&edited)).unwrap()));
+        let repeated = request(saved(&restored), bring(json!([row("b"), row("a")])));
+        assert_eq!(saved(&edited), saved(&repeated));
+        let more = request(saved(&repeated), bring(json!([row("c")])));
+        assert_eq!(more["entries"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn historical_totals_keep_text_and_distinguish_survey_defaults() {
+        let file = json!({"files":{
+            "trackers.json":{"pages":{"type":"value"},"walk":{"type":"value","uom":"km"},
+            "sleep":{"type":"timer","started":1_700_000_000},"survey":{"type":"note","note":"#sleep #pages"}},
+            "events.json":[{"end":1_700_000_010,"note":"#pages(10+5) #walk(1.6mile) #pages(bad) #sleep(1)"},
+            {"end":1_700_000_020,"note":"#survey #sleep(1) #pages(2)"},
+            {"end":1_700_000_030,"lat":51.5,"lng":-0.2,"location":"Office","note":""}]
+        }});
+        let view = request("", json!({"type":"Import","file":file.to_string()}));
+        assert_eq!(view["report"]["added"], 3);
+        assert_eq!(view["report"]["unparsed"], 1);
+        assert_eq!(view["report"]["placeholders"], 1);
+        assert_eq!(view["spans"].as_array().unwrap().len(), 1);
+        assert_eq!(tracker(&view, "pages")["days"][1], 17.0);
+        assert_eq!(tracker(&view, "walk")["days"][1], 2.574_950_4);
+        assert_eq!(view["entries"][1]["text"], "#survey #sleep(1) #pages(2)");
+        let stopped = request(
+            saved(&view),
+            json!({"type":"LinkQuestions","links":[],"dismiss":["sleep"]}),
+        );
+        assert_eq!(tracker(&stopped, "sleep")["tracker"]["started"], 0.0);
+        assert_eq!(stopped["entries"], view["entries"]);
+        assert_eq!(stopped["spans"], view["spans"]);
+        let restored = request("", json!({"type":"Import","file":saved(&stopped)}));
+        assert_eq!(saved(&restored), saved(&stopped));
+        assert!(saved(&restored).contains("51.5"));
     }
 }

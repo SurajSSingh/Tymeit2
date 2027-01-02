@@ -28,6 +28,7 @@ fn ipc() -> Builder<tauri::Wry> {
             commands::journal,
             storage::storage_get,
             storage::storage_set,
+            storage::storage_compare_exchange,
             storage::storage_remove,
             storage::storage_clear,
             storage::storage_keys,

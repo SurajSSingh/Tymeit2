@@ -18,19 +18,25 @@ For a custom routine, use **+** to create any missing trackers first. For exampl
 
 ## Moving from Nomie
 
-1. Keep a copy of your original export. In Nomie 6 use **More → My Data → Backup Now**.
-2. In a fresh Tymeit journal choose **Import**. Select the JSON file and check the counts and date range before confirming. Cancel leaves the journal untouched.
-3. Check a few old dates and totals. Use **More → Export Tymeit JSON** for a portable backup of this journal. Store it privately. It contains plain text.
+1. Keep your original Nomie export in a private place. In Nomie 6 choose **More → My Data → Backup Now**. Stop active timers first if the activity is finished.
+2. If you already use Tymeit, save **More → Export Tymeit JSON** before merging. Use a fresh browser profile for a rehearsal. In a fresh journal, import before logging anything so the unused starter trackers give way to your Nomie setup.
+3. Choose **Import Nomie** and select the JSON file. Check the date range, duplicate notes, skipped items and tracker conflicts. **Shareable counts only** gives you a diagnostic summary without names, dates, notes, IDs or coordinates. Review the counts before sharing them. Cancel makes no changes.
+4. For each new timer with a start time, check its date. Tick **Resume** only if the activity is still in progress. An unchecked timer starts idle and adds no elapsed time. Nomie starts default to unchecked. A Tymeit restore defaults to resuming.
+5. Confirm, then check a few old dates, measurements and timer intervals. Export Tymeit JSON and restore that file in another fresh profile. Compare counts and spot-check the same entries before making Tymeit your daily journal.
 
-The importer reads Nomie 6 books, earlier JSON event arrays with numeric or ISO timestamps, and Tymeit JSON. It keeps note text, end times (or starts), tracker names, units, scales, choices, timer starts and the first matching board per tag. On first import, supplied trackers replace the unused starter set. For a log-only Nomie file, tags become numeric trackers. Later merges retain local entries and trackers with the same IDs and tags. Deleting a note and importing the original again can bring it back.
+The importer reads Nomie 6 books, earlier JSON event arrays with numeric or offset ISO timestamps, and Tymeit JSON. It keeps note text, end times (or starts), tracker names, units, scales, choices and the first matching board per tag. Log-only files get numeric trackers. Repeated imports keep local edits, tracker settings and running timers. When Nomie reuses an ID for different text or times, Tymeit retains distinct versions and flags them for review. Deleting a note and importing the original again can bring it back.
 
-If a Nomie note template contains exactly one known timer, the import preview lists its other known trackers as questions for that new timer. Multiple timers in a template need manual setup. Existing timers keep their settings unless you choose more questions. Old survey logs keep their original text, including any default values Nomie recorded for unanswered questions.
+Totals understand simple arithmetic such as `#pages(10+5)` and compatible units such as `#walk(1.6mile)` on a kilometre tracker. Values with an unknown tracker or unsupported unit remain in the text. A one-second timer value in a tagged Nomie survey that asks about that timer is treated as a likely default. The text stays intact. Edit the value to `1.0` if it was a genuine one-second stop.
+
+If a Nomie note template contains exactly one known timer, the import preview lists its other known trackers as questions for that new timer. Multiple timers in a template need manual setup. Existing timers keep their settings unless you choose more questions.
 
 **Suggested questions** looks for the same tracker at two or more distinct stops of a timer in the backup. It counts tags in the stop entry and in notes up to three minutes later if only one stop could match. For example, logging Mood after two of three Sleep sessions offers Mood with “2 of 3 stops”. Duplicate entries and repeated tags count once. Running timers are skipped.
 
 Select individual questions or **Select all** before confirming. Leaving them unchecked keeps your current setup. You can import the same backup again to add questions without duplicating notes. Only stopping a timer triggers questions today.
 
-Unsupported tracker types become note prompts. Location metadata, attachments, separate contact records, dashboards, plugins and goals stay in the original backup. Check skipped counts before switching. There is no sync. Browser storage belongs to this origin and browser profile. The desktop app has a separate store.
+**Keep both backups private.** Tymeit exports contain plain text, including imported coordinates, place names, time offsets, scores and pin information when present. Location-only records with coordinates use the place name or “Location”. Unsupported tracker types become note prompts. Attachments, contacts, dashboards, plugins, goals and unreadable records stay in the original Nomie file.
+
+There is no sync. Each browser profile and origin has its own store. Desktop storage is separate. Export reads the latest saved journal for that store. If a save reports another window has changed the journal, copy your unsaved text before reloading and trying again.
 
 ## Install and publish
 

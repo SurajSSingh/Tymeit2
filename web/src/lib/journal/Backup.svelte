@@ -3,31 +3,33 @@
   import { onDestroy } from "svelte";
 
   import type { QuestionLink } from "../platform/backend.ts";
+  import ImportDetails from "./ImportDetails.svelte";
+  import ImportTimers from "./ImportTimers.svelte";
   import type { Journal } from "./journal.svelte.ts";
   import SuggestedQuestions from "./SuggestedQuestions.svelte";
   let { journal, close, complete }: { journal: Journal; close: () => void; complete: () => void } =
     $props();
   let selected = $state.raw<QuestionLink[]>([]);
-  const surveys = $derived.by(() => {
-    const preview = journal.preview;
-    if (!preview) return [];
-    return preview.series
-      .filter((s) => preview.report.surveys.includes(s.tracker.tag))
-      .map(({ tracker }) => ({
-        label: tracker.label,
-        fields: tracker.after?.map((q) => "#" + q.tag).join(" "),
-      }));
-  });
+  let resume = $state<string[]>([]);
   let loading = $state(false);
   const controller = new AbortController();
   onDestroy(() => controller.abort());
+  async function confirmImport(running: string[]) {
+    const dismiss = running.filter((tag) => !resume.includes(tag));
+    if (await journal.run({ type: "LinkQuestions", links: selected, dismiss })) complete();
+  }
   async function read(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
     loading = true;
     try {
       const content = await file.text();
-      if (!controller.signal.aborted) await journal.run({ type: "Import", file: content });
+      if (controller.signal.aborted) return;
+      if (await journal.run({ type: "Import", file: content })) {
+        if (controller.signal.aborted) journal.preview = undefined;
+        const report = journal.preview?.report;
+        resume = report && !report.nomie ? [...report.running] : [];
+      }
     } catch {
       journal.error = "Could not read this file.";
     } finally {
@@ -41,7 +43,7 @@
   {#if journal.preview}
     {const { report, entries } = $derived(journal.preview)}
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {#each [[report.added, "New entries"], [report.trackers, "New trackers"], [report.duplicates, "Already here"], [report.skipped, "Unreadable items"]] as item}
+      {#each [[report.added, "New entries"], [report.trackers, "New trackers"], [report.duplicates, "Duplicate notes"], [report.skipped, "Unreadable items"]] as item}
         <div class="rounded-xl bg-card px-2 py-2 text-center text-xs">
           <strong class="block text-2xl">{item[0]}</strong>{item[1]}
         </div>
@@ -54,27 +56,21 @@
         ).toLocaleDateString()} to {new Date(entries[0]?.at ?? 0).toLocaleDateString()}.
       </p>
     {/if}
-    {#each surveys as survey}
-      <p class="rounded-xl bg-soft p-3 wrap-anywhere">
-        <strong>After stopping {survey.label}</strong> · {survey.fields}
-      </p>
-    {/each}
+    <ImportTimers preview={journal.preview} bind:resume />
     <SuggestedQuestions preview={journal.preview} bind:selected />
     {#if report.converted}<p>
         {report.converted} unsupported tracker types will become note trackers.
       </p>{/if}
-    <p>
-      Existing IDs and tracker tags take priority. Only notes, times and tracker settings are
-      imported. Keep your original file.
-    </p>
+    <ImportDetails {report} />
+    {#if report.nomie}<p>
+        Keep your original file. Attachments, contacts, goals, dashboards and plugins stay there.
+      </p>{/if}
     <div class="sticky bottom-0 flex justify-end gap-2 bg-canvas py-1">
       <button class="btn" onclick={close}>Cancel</button>
       <button
         class="btn primary"
         disabled={journal.busy || report.added + report.trackers + selected.length === 0}
-        onclick={async () => {
-          if (await journal.run({ type: "LinkQuestions", links: selected })) complete();
-        }}
+        onclick={() => confirmImport(report.running)}
       >
         Confirm import
       </button>

@@ -1,8 +1,8 @@
 //! Suggestions are evidence from a single backup. Only accepted links are persisted.
 
 use super::{
-    BTreeMap, BTreeSet, Check, Deserialize, Entry, Journal, Kind, Question, Serialize, Tracker,
-    readings, seconds,
+    BTreeMap, BTreeSet, Check, Deserialize, Entry, Journal, Kind, Question, Serialize, Sources,
+    Tracker, interpreted, seconds,
 };
 
 const WINDOW_MS: f64 = 180_000.0;
@@ -47,12 +47,13 @@ impl<'a> History<'a> {
     fn record(
         &mut self,
         entry: &Entry,
+        sources: &Sources,
         trackers: &BTreeMap<&str, &'a Tracker>,
         exclusions: &Exclusions,
     ) {
         let mut fields = BTreeSet::new();
         let mut timers = Vec::new();
-        for (tag, value) in readings(&entry.text) {
+        for (tag, value) in interpreted(entry, sources) {
             let Some(&tracker) = trackers.get(tag.as_str()) else {
                 continue;
             };
@@ -140,7 +141,7 @@ impl Journal {
         let mut history = History::default();
         for entry in &self.entries {
             if imported.contains(&entry.id) {
-                history.record(entry, &trackers, exclusions);
+                history.record(entry, &self.sources, &trackers, exclusions);
             }
         }
         history.collect(exclusions)

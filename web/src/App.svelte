@@ -101,7 +101,8 @@
       );
     }
   }
-  function backup() {
+  async function backup() {
+    if (!(await journal.run({ type: "Open" }))) return;
     const url = URL.createObjectURL(
       new Blob([journal.view?.saved ?? ""], { type: "application/json" }),
     );
@@ -170,7 +171,7 @@
                 data. Backup files contain your notes in plain text.
               </p>
               <div class="flex flex-wrap gap-3">
-                <button class="btn primary" onclick={backup}>
+                <button class="btn primary" disabled={journal.busy} onclick={backup}>
                   <Download />Export Tymeit JSON
                 </button>
                 <button class="btn new" onclick={() => (panel = { kind: "backup" })}>

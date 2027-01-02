@@ -10,6 +10,7 @@ export const commands = {
 	journal: (saved: string, action: Action_Deserialize, days: (number | null)[], options?: InvokeOptions) => __TAURI_INVOKE<JournalView_Serialize>("journal", { saved, action, days }, options),
 	storageGet: (key: string, options?: InvokeOptions) => typedError<string | null, StorageError>(__TAURI_INVOKE("storage_get", { key }, options)),
 	storageSet: (key: string, value: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_set", { key, value }, options)),
+	storageCompareExchange: (key: string, expected: string | null, value: string, options?: InvokeOptions) => typedError<boolean, StorageError>(__TAURI_INVOKE("storage_compare_exchange", { key, expected, value }, options)),
 	storageRemove: (key: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_remove", { key }, options)),
 	storageClear: (options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_clear", undefined, options)),
 	storageKeys: (options?: InvokeOptions) => typedError<string[], StorageError>(__TAURI_INVOKE("storage_keys", undefined, options)),
@@ -64,15 +65,17 @@ export type Action = Action_Serialize | Action_Deserialize;
 /**  A single request against a saved journal. All timestamps are epoch milliseconds. */
 export type Action_Deserialize = 
 /**  Read the selected week. */
-({ type: "Open" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
+({ type: "Open" }) & { answers?: never; at?: never; dismiss?: never; file?: never; id?: never; links?: never; tag?: never } | 
 /**  Merge a backup into a copy. */
 ({ type: "Import"; 
 /**  Original file text. */
-file: string }) & { answers?: never; at?: never; id?: never; links?: never; tag?: never } | 
+file: string }) & { answers?: never; at?: never; dismiss?: never; id?: never; links?: never; tag?: never } | 
 /**  Append selected links to the import candidate in a single revision. */
 ({ type: "LinkQuestions"; 
 /**  Timer and tracker pairs chosen in the preview. */
-links: QuestionLink[] }) & { answers?: never; at?: never; file?: never; id?: never; tag?: never } | 
+links: QuestionLink[]; 
+/**  Incoming timer starts declined in the preview. */
+dismiss?: string[] }) & { answers?: never; at?: never; file?: never; id?: never; tag?: never } | 
 /**  Add a note. */
 {
 	type: "Add",
@@ -84,7 +87,7 @@ links: QuestionLink[] }) & { answers?: never; at?: never; file?: never; id?: nev
 /**  Remove a note. */
 ({ type: "Delete"; 
 /**  Note identifier. */
-id: string }) & { answers?: never; at?: never; file?: never; links?: never; tag?: never } | 
+id: string }) & { answers?: never; at?: never; dismiss?: never; file?: never; links?: never; tag?: never } | 
 /**  Create a tag. */
 {
 	type: "Create",
@@ -96,9 +99,9 @@ id: string }) & { answers?: never; at?: never; file?: never; links?: never; tag?
 /**  Remove a tile, leaving notes untouched. */
 ({ type: "Remove"; 
 /**  Tracker name. */
-tag: string }) & { answers?: never; at?: never; file?: never; id?: never; links?: never } | 
+tag: string }) & { answers?: never; at?: never; dismiss?: never; file?: never; id?: never; links?: never } | 
 /**  Offer the starter questions in an existing journal. */
-({ type: "SetupTimers" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
+({ type: "SetupTimers" }) & { answers?: never; at?: never; dismiss?: never; file?: never; id?: never; links?: never; tag?: never } | 
 /**  Append answers to a completed timer entry. */
 ({ type: "Answer"; 
 /**  The timer that was stopped. */
@@ -106,7 +109,7 @@ tag: string;
 /**  The stop entry. */
 id: string; 
 /**  Only fields the person filled in. */
-answers: Answer[] }) & { at?: never; file?: never; links?: never } | 
+answers: Answer[] }) & { at?: never; dismiss?: never; file?: never; links?: never } | 
 /**  Start or finish timing. */
 ({ type: "Timer"; 
 /**  Timer name. */
@@ -114,20 +117,22 @@ tag: string;
 /**  Time of tap. */
 at: number | null; 
 /**  Identity of the resulting note. */
-id: string }) & { answers?: never; file?: never; links?: never };
+id: string }) & { answers?: never; dismiss?: never; file?: never; links?: never };
 
 /**  A single request against a saved journal. All timestamps are epoch milliseconds. */
 export type Action_Serialize = 
 /**  Read the selected week. */
-({ type: "Open" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
+({ type: "Open" }) & { answers?: never; at?: never; dismiss?: never; file?: never; id?: never; links?: never; tag?: never } | 
 /**  Merge a backup into a copy. */
 ({ type: "Import"; 
 /**  Original file text. */
-file: string }) & { answers?: never; at?: never; id?: never; links?: never; tag?: never } | 
+file: string }) & { answers?: never; at?: never; dismiss?: never; id?: never; links?: never; tag?: never } | 
 /**  Append selected links to the import candidate in a single revision. */
 ({ type: "LinkQuestions"; 
 /**  Timer and tracker pairs chosen in the preview. */
-links: QuestionLink[] }) & { answers?: never; at?: never; file?: never; id?: never; tag?: never } | 
+links: QuestionLink[]; 
+/**  Incoming timer starts declined in the preview. */
+dismiss: string[] }) & { answers?: never; at?: never; file?: never; id?: never; tag?: never } | 
 /**  Add a note. */
 {
 	type: "Add",
@@ -139,7 +144,7 @@ links: QuestionLink[] }) & { answers?: never; at?: never; file?: never; id?: nev
 /**  Remove a note. */
 ({ type: "Delete"; 
 /**  Note identifier. */
-id: string }) & { answers?: never; at?: never; file?: never; links?: never; tag?: never } | 
+id: string }) & { answers?: never; at?: never; dismiss?: never; file?: never; links?: never; tag?: never } | 
 /**  Create a tag. */
 {
 	type: "Create",
@@ -151,9 +156,9 @@ id: string }) & { answers?: never; at?: never; file?: never; links?: never; tag?
 /**  Remove a tile, leaving notes untouched. */
 ({ type: "Remove"; 
 /**  Tracker name. */
-tag: string }) & { answers?: never; at?: never; file?: never; id?: never; links?: never } | 
+tag: string }) & { answers?: never; at?: never; dismiss?: never; file?: never; id?: never; links?: never } | 
 /**  Offer the starter questions in an existing journal. */
-({ type: "SetupTimers" }) & { answers?: never; at?: never; file?: never; id?: never; links?: never; tag?: never } | 
+({ type: "SetupTimers" }) & { answers?: never; at?: never; dismiss?: never; file?: never; id?: never; links?: never; tag?: never } | 
 /**  Append answers to a completed timer entry. */
 ({ type: "Answer"; 
 /**  The timer that was stopped. */
@@ -161,7 +166,7 @@ tag: string;
 /**  The stop entry. */
 id: string; 
 /**  Only fields the person filled in. */
-answers: Answer[] }) & { at?: never; file?: never; links?: never } | 
+answers: Answer[] }) & { at?: never; dismiss?: never; file?: never; links?: never } | 
 /**  Start or finish timing. */
 ({ type: "Timer"; 
 /**  Timer name. */
@@ -169,7 +174,7 @@ tag: string;
 /**  Time of tap. */
 at: number | null; 
 /**  Identity of the resulting note. */
-id: string }) & { answers?: never; file?: never; links?: never };
+id: string }) & { answers?: never; dismiss?: never; file?: never; links?: never };
 
 export type Answer = {
 	tag: string,
@@ -241,6 +246,16 @@ export type Report = {
 	duplicates: number,
 	skipped: number,
 	converted: number,
+	variants: number,
+	conflicts: number,
+	unparsed: number,
+	placeholders: number,
+	locations: number,
+	undated: number,
+	empty: number,
+	retained: string[],
+	running: string[],
+	nomie: boolean,
 	surveys: string[],
 	suggestions: Suggestion[],
 	questions: Question[],

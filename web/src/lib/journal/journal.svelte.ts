@@ -1,6 +1,7 @@
 import { KeyValueStore } from "effect/persistence";
 
 import { Backend, type Action, type JournalView } from "../platform/backend.ts";
+import { AtomicWrite } from "../platform/platform.ts";
 import { getRuntime } from "../runtime.ts";
 
 type Ready = Extract<JournalView, { status: "Ready" }>;
@@ -46,18 +47,31 @@ export class Journal {
   }
 
   private async commit(candidate: Ready) {
-    const store = await this.runtime.runPromise(KeyValueStore.KeyValueStore);
-    const current = await this.runtime.runPromise(store.get(key));
-    if ((current ?? "") !== this.saved) {
+    const written = await this.runtime.runPromise(
+      AtomicWrite.use((store) => store.replace(key, this.saved || undefined, candidate.saved)),
+    );
+    if (!written) {
       this.error =
         "Your journal changed in another window. Reload to see those changes before saving.";
       return false;
     }
-    await this.runtime.runPromise(store.set(key, candidate.saved));
     this.saved = candidate.saved;
     this.view = candidate;
     this.preview = undefined;
     return true;
+  }
+
+  private async source(action: Action) {
+    if (action.type === "LinkQuestions") return this.preview?.saved;
+    if (action.type !== "Open") return this.saved;
+    const current = await this.runtime.runPromise(
+      KeyValueStore.KeyValueStore.use((store) => store.get(key)),
+    );
+    if (current === "" || (current === undefined && this.saved)) {
+      this.error = "The saved journal is missing or empty. Check storage before continuing.";
+      return undefined;
+    }
+    return current ?? "";
   }
 
   async run(action: Action, day = this.day) {
@@ -65,14 +79,14 @@ export class Journal {
     this.busy = true;
     this.error = "";
     try {
-      if (action.type === "LinkQuestions" && action.links.length === 0) {
+      if (
+        action.type === "LinkQuestions" &&
+        action.links.length === 0 &&
+        (action.dismiss?.length ?? 0) === 0
+      ) {
         return this.preview ? await this.commit(this.preview) : false;
       }
-      if (action.type === "Open") {
-        const store = await this.runtime.runPromise(KeyValueStore.KeyValueStore);
-        this.saved = (await this.runtime.runPromise(store.get(key))) ?? "";
-      }
-      const source = action.type === "LinkQuestions" ? this.preview?.saved : this.saved;
+      const source = await this.source(action);
       if (source === undefined) return false;
       const result = await this.runtime.runPromise(
         Backend.use((b) => b.journal(source, action, week(day))),
@@ -90,6 +104,7 @@ export class Journal {
         action.type === "Open" ||
         (action.type === "SetupTimers" && result.report.surveys.length === 0)
       ) {
+        this.saved = source;
         this.day = day;
         this.view = result;
         return true;

@@ -58,6 +58,32 @@ impl Store for SqliteStore {
         Ok(())
     }
 
+    async fn compare_exchange(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let current = sqlx::query_scalar!("SELECT value FROM entries WHERE key = ?", key)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if current.as_deref() != expected {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        sqlx::query!(
+            "INSERT INTO entries (key, value) VALUES (?, ?)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            key,
+            value,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
     async fn remove(&self, key: &str) -> Result<(), StoreError> {
         sqlx::query!("DELETE FROM entries WHERE key = ?", key)
             .execute(&self.pool)
