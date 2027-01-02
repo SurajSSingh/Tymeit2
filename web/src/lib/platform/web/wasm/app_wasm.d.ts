@@ -8,7 +8,7 @@ export type Outcome<T, E> = { status: "ok"; data: T } | { status: "error"; error
 /**
  * A single request against a saved journal. All timestamps are epoch milliseconds.
  */
-export type Action = { type: "Open" } | { type: "Import"; file: string } | { type: "LinkQuestions"; links: QuestionLink[]; dismiss?: string[] } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "SetupTimers" } | { type: "Answer"; tag: string; id: string; answers: Answer[] } | { type: "Survey"; tag: string; id: string; at: number; answers: Answer[] } | { type: "Timer"; tag: string; at: number; id: string };
+export type Action = { type: "Open" } | { type: "Import"; file: string } | { type: "LinkQuestions"; links: QuestionLink[]; dismiss?: string[] } | ({ type: "Add" } & Entry) | ({ type: "Edit" } & Entry) | { type: "Delete"; id: string } | ({ type: "Create" } & Tracker) | ({ type: "Update" } & Tracker) | { type: "Remove"; tag: string } | { type: "SetupTimers" } | { type: "Answer"; tag: string; id: string; answers: Answer[] } | { type: "Survey"; tag: string; id: string; at: number; answers: Answer[] } | { type: "DiscardTimer"; tag: string; started: number } | { type: "Timer"; tag: string; at: number; id: string };
 
 /**
  * The complete candidate state or an error with no state to commit.
@@ -64,6 +64,7 @@ export interface Report {
     nomie: boolean;
     surveys: string[];
     forms: string[];
+    defaults: string[];
     suggestions: Suggestion[];
     questions: Question[];
 }
@@ -96,6 +97,7 @@ export interface Tracker {
     min: number;
     max: number;
     step: number;
+    preset?: number;
     picks: string[];
     board: string;
     mean: boolean;
@@ -117,6 +119,11 @@ export function about(): About;
 export function journal(saved: string, action: Action, days: Float64Array | number[]): JournalView;
 
 /**
+ * See `app_core::preview`.
+ */
+export function preview(saved: string, file: string, days: Float64Array | number[], progress: Function): JournalView;
+
+/**
  * Runs once, when the module loads. Panics and logs go to the browser's console.
  */
 export function start(): void;
@@ -127,6 +134,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly about: () => [number, number, number];
     readonly journal: (a: number, b: number, c: any, d: number, e: number) => [number, number, number];
+    readonly preview: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => [number, number, number];
     readonly start: () => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

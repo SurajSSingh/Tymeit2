@@ -33,3 +33,24 @@ pub fn journal(
 ) -> Result<Ts<app_core::JournalView>, JsError> {
     Ok(app_core::journal(saved, action.to_rust()?, days).into_ts()?)
 }
+
+/// See `app_core::preview`.
+#[wasm_bindgen]
+pub fn preview(
+    saved: &str,
+    file: String,
+    days: &[f64],
+    progress: &js_sys::Function,
+) -> Result<Ts<app_core::JournalView>, JsError> {
+    Ok(
+        app_core::preview(saved, file, days, |message, done, total| {
+            drop(progress.call3(
+                &wasm_bindgen::JsValue::NULL,
+                &message.into(),
+                &done.into(),
+                &total.into(),
+            ));
+        })
+        .into_ts()?,
+    )
+}

@@ -1,8 +1,9 @@
 import { Effect } from "effect";
 
-import { Backend, type Action } from "../platform/backend.ts";
+import { Backend, type Action, type Progress, type Entry } from "../platform/backend.ts";
 import { AtomicWrite } from "../platform/platform.ts";
 import { getRuntime } from "../runtime.ts";
+import { ImportJob } from "./import-job.svelte.ts";
 import { fullSource, readJournal, snapshot, writeJournal, type Ready } from "./snapshot.ts";
 
 export function localDate(at: number) {
@@ -39,7 +40,11 @@ export class Journal {
   view = $state.raw<
     Pick<Ready, "entries" | "series" | "spans" | "report"> & { recent?: Ready["entries"] }
   >();
-  preview = $state.raw<Ready>();
+  job = $state.raw<ImportJob>();
+  get preview() {
+    return this.job?.state.kind === "ready" ? this.job.state.preview : undefined;
+  }
+  draft = $state<{ stop: Entry; text: string }>();
   error = $state("");
   busy = $state(false);
   day = $state(today());
@@ -53,6 +58,38 @@ export class Journal {
     );
     this.version = version;
     await this.run({ type: "Open" });
+  }
+
+  cancelImport() {
+    this.job?.controller.abort();
+    this.job = undefined;
+  }
+
+  async prepare(file: File) {
+    this.cancelImport();
+    const job = new ImportJob(file);
+    this.job = job;
+    const { signal } = job.controller;
+    const progress = ([message, done, total]: Progress) => {
+      if (!signal.aborted) job.state = { kind: "preparing", message, done, total };
+    };
+    try {
+      const content = await file.text();
+      signal.throwIfAborted();
+      progress(["Starting backup reader…", 0, 0]);
+      const source = fullSource(this.head, this.cached);
+      const result = await this.runtime.runPromise(
+        Backend.use((b) => b.preview(source, content, this.days, progress, signal)),
+      );
+      if (!signal.aborted)
+        job.state =
+          result.status === "Ready"
+            ? { kind: "ready", preview: result }
+            : { kind: "failed", message: result.message };
+    } catch {
+      if (!signal.aborted)
+        job.state = { kind: "failed", message: "Could not read this backup. Please try again." };
+    }
   }
 
   backup() {
@@ -76,7 +113,7 @@ export class Journal {
     if (next) next.pending = false;
     this.cached = next;
     this.view = previous ? previous.join(candidate) : display(candidate);
-    this.preview = undefined;
+    this.job?.invalidate();
     return true;
   }
 
@@ -94,6 +131,7 @@ export class Journal {
       this.error = result.message;
       return false;
     }
+    if (this.head !== stored.head || this.day !== day) this.job?.invalidate();
     this.head = stored.head;
     this.cached = this.paired ? snapshot(result, days[0] ?? 0, stored) : undefined;
     this.day = day;
@@ -101,8 +139,16 @@ export class Journal {
     return result.saved;
   }
 
-  private source(action: Action, partial: boolean) {
-    if (action.type === "LinkQuestions") return this.preview?.saved;
+  private async calculate(source: string, action: Action) {
+    const result = await this.runtime.runPromise(
+      Backend.use((b) => b.journal(source, action, this.days)),
+    );
+    if (result.status === "Ready") return result;
+    this.error = result.message;
+    return undefined;
+  }
+
+  private source(partial: boolean) {
     return partial ? this.cached?.active : fullSource(this.head, this.cached);
   }
 
@@ -120,30 +166,64 @@ export class Journal {
     }
   }
 
-  run(action: Action, day = this.day) {
+  recentEntry(id: string) {
+    return (this.view?.recent ?? this.view?.entries)?.find((e) => e.id === id);
+  }
+
+  review(action: Extract<Action, { type: "Answer" }>) {
     return this.exclusive(async () => {
-      if (
-        action.type === "LinkQuestions" &&
-        action.links.length === 0 &&
-        (action.dismiss?.length ?? 0) === 0
-      ) {
-        return this.preview ? this.commit(this.preview) : false;
-      }
+      const stop = this.recentEntry(action.id);
+      if (!stop || this.draft) return false;
+      const source = this.source(this.cached?.allows(action) ?? false);
+      if (source === undefined) return false;
+      const result = await this.calculate(source, action);
+      if (!result) return false;
+      const entry = result.entries.find((e) => e.id === stop.id);
+      if (!entry) return false;
+      this.draft = { stop, text: entry.text };
+      return true;
+    });
+  }
+
+  async saveDraft() {
+    if (!this.draft) return;
+    const { stop, text } = this.draft;
+    const current = this.recentEntry(stop.id) ?? this.view?.entries.find((e) => e.id === stop.id);
+    if (!current || current.text !== stop.text || current.at !== stop.at) {
+      this.error = "This timer entry changed. Copy your draft before closing it.";
+      return;
+    }
+    if (await this.run({ type: "Edit", id: stop.id, at: stop.at, text: text.trim() }))
+      this.draft = undefined;
+  }
+
+  confirm(action: Extract<Action, { type: "LinkQuestions" }>) {
+    return this.exclusive(async () => {
+      const preview = this.preview;
+      if (!preview) return false;
+      if (action.links.length === 0 && (action.dismiss?.length ?? 0) === 0)
+        return this.commit(preview);
+      // Linking only changes tracker definitions. Keep the prepared older history intact.
+      const recent = this.paired && preview.active !== "";
+      const source = recent ? preview.active : preview.saved;
+      const result = await this.calculate(source, action);
+      if (!result) return false;
+      return this.commit(
+        recent
+          ? { ...preview, active: result.saved, series: result.series, report: result.report }
+          : result,
+      );
+    });
+  }
+
+  run(action: Exclude<Action, { type: "Import" | "LinkQuestions" }>, day = this.day) {
+    return this.exclusive(async () => {
       if (action.type === "Open") return Boolean(await this.open(day));
       const partial = this.cached?.allows(action) ?? false;
-      const source = this.source(action, partial);
+      const source = this.source(partial);
       if (source === undefined) return false;
-      const result = await this.runtime.runPromise(
-        Backend.use((b) => b.journal(source, action, week(day))),
-      );
-      if (result.status === "Error") {
-        this.error = result.message;
-        return false;
-      }
-      if (action.type === "Import") {
-        this.preview = result;
-        return true;
-      }
+      const result = await this.calculate(source, action);
+      if (!result) return false;
       // A no-op setup leaves a fresh journal eligible for first import.
       if (action.type === "SetupTimers" && result.report.surveys.length === 0) return true;
       return this.commit(result, partial);

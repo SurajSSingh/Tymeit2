@@ -19,7 +19,9 @@
   } = $props();
   let when = $state(untrack(() => localDate(at)));
   let text = $state(untrack(() => entry?.text ?? ""));
-  let value = $state(untrack(() => (tracker?.kind === "Scale" ? tracker.min : 1)));
+  let value = $state(
+    untrack(() => (tracker?.kind === "Scale" ? (tracker.preset ?? tracker.min) : 1)),
+  );
   let choice = $state(untrack(() => tracker?.picks[0] ?? ""));
   let removing = $state(false);
   async function remove() {

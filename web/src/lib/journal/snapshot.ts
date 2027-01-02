@@ -40,9 +40,13 @@ export function snapshot(view: Ready, start: number, stored?: Stored) {
     active: view.active,
     pending: !reuse,
     allows(action: Action) {
-      if (action.type === "Answer") return !ids.has(action.id);
+      if (action.type === "DiscardTimer") return true;
+      if (action.type === "Answer" || action.type === "Delete") return !ids.has(action.id);
       return (
-        (action.type === "Timer" || action.type === "Add" || action.type === "Survey") &&
+        (action.type === "Timer" ||
+          action.type === "Add" ||
+          action.type === "Edit" ||
+          action.type === "Survey") &&
         action.at >= start &&
         !ids.has(action.id)
       );

@@ -33,6 +33,7 @@
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+    if (t.kind !== "Scale") delete t.preset;
     const after = t.kind === "Timer" || t.kind === "Note" ? $state.snapshot(questions) : [];
     if (await journal.run({ ...t, after, picks, type: initial ? "Update" : "Create" })) close();
   }
@@ -97,6 +98,18 @@
         Step<input class="field" type="number" step="any" required bind:value={t.step} />
       </label>
     </div>
+    <label>
+      Default value (optional)
+      <input
+        class="field"
+        type="number"
+        min={t.min}
+        max={t.max}
+        step={t.step}
+        placeholder={String(t.min)}
+        bind:value={t.preset}
+      />
+    </label>
   {:else if t.kind === "Timer" || t.kind === "Note"}
     <Questions survey={t.kind === "Note"} {journal} bind:questions exclude={t.tag} />
   {:else if t.kind === "Choice"}

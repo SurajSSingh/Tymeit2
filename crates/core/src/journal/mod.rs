@@ -73,6 +73,13 @@ pub enum Action {
         /// Only fields the person filled in.
         answers: Vec<Answer>,
     },
+    /// Abandon the running session without writing a note.
+    DiscardTimer {
+        /// Timer to discard.
+        tag: String,
+        /// Protect a subsequent start from an outdated confirmation.
+        started: f64,
+    },
     /// Start or finish timing.
     Timer {
         /// Timer name.
@@ -118,6 +125,8 @@ pub struct Tracker {
     min: f64,
     max: f64,
     step: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preset: Option<f64>,
     picks: Vec<String>,
     board: String,
     mean: bool,
@@ -157,6 +166,7 @@ pub struct Report {
     nomie: bool,
     surveys: Vec<String>,
     forms: Vec<String>,
+    defaults: Vec<String>,
     suggestions: Vec<Suggestion>,
     questions: Vec<Question>,
 }
@@ -221,6 +231,14 @@ fn tag_char(c: char) -> bool {
 }
 
 impl Tracker {
+    fn on_scale(&self, n: f64) -> bool {
+        let steps = (n - self.min) / self.step;
+        self.kind == Kind::Scale
+            && (self.min..=self.max).contains(&n)
+            && steps.is_finite()
+            && (steps - steps.round()).abs() <= 1e-7
+    }
+
     fn check(&self) -> Check<()> {
         if self.tag.is_empty()
             || !self.tag.chars().all(tag_char)
@@ -233,6 +251,9 @@ impl Tracker {
         }
         if self.kind == Kind::Scale && (self.min >= self.max || self.step <= 0.0) {
             return Err("Check the limits and step of your scale.");
+        }
+        if self.preset.is_some_and(|n| !self.on_scale(n)) {
+            return Err("Choose a default on the scale.");
         }
         if self.kind == Kind::Choice && self.picks.iter().all(|s| s.trim().is_empty()) {
             return Err("Enter at least one choice.");
@@ -315,12 +336,12 @@ impl Journal {
         Ok(TimerEvent::Stopped)
     }
 
-    fn apply(&mut self, action: Action) -> Check<Report> {
+    fn apply(&mut self, action: Action, progress: &dyn Fn(String, u32, u32)) -> Check<Report> {
         let mut report = Report::default();
         match action {
             Action::Open => (),
             Action::SetupTimers => return self.setup_timers(),
-            Action::Import { file } => return self.merge(&file),
+            Action::Import { file } => return self.merge(&file, progress),
             Action::LinkQuestions { links, dismiss } => {
                 for tag in dismiss {
                     let timer = self.tracker(&tag)?;
@@ -390,6 +411,16 @@ impl Journal {
                     at,
                     text: format!("#{tag} {fields}"),
                 })?;
+            }
+            Action::DiscardTimer { tag, started } => {
+                let timer = self.tracker(&tag)?;
+                if timer.kind != Kind::Timer
+                    || !valid_time(started)
+                    || timer.started.to_bits() != started.to_bits()
+                {
+                    return Err("This timer is no longer running from that start.");
+                }
+                timer.started = 0.0;
             }
             Action::Timer { tag, at, id } => {
                 let event = self.timer(&tag, at, id)?;
@@ -528,7 +559,12 @@ fn totals(
     series
 }
 
-fn run(saved: &str, action: Action, days: &[f64]) -> Check<JournalView> {
+fn run(
+    saved: &str,
+    action: Action,
+    days: &[f64],
+    progress: &dyn Fn(String, u32, u32),
+) -> Check<JournalView> {
     let mut data = Journal::read(if saved.is_empty() {
         include_str!("starter.json")
     } else {
@@ -537,9 +573,16 @@ fn run(saved: &str, action: Action, days: &[f64]) -> Check<JournalView> {
     if saved.is_empty() && matches!(action, Action::Import { .. }) {
         data.trackers.clear();
     }
-    let report = data.apply(action)?;
+    let report = data.apply(action, progress)?;
     data.check_questions()?;
     data.entries.sort_by(|a, b| b.at.total_cmp(&a.at));
+    if report.added > 0 || report.trackers > 0 {
+        progress(
+            format!("Preparing review · {} entries", data.entries.len()),
+            0,
+            0,
+        );
+    }
     let saved = serde_json::to_string(&data).map_err(|_error| "Could not prepare a backup.")?;
     let spans = spans(&data.entries, &data.trackers, &data.sources);
     let series = totals(&data.entries, data.trackers.clone(), days, &data.sources);
@@ -555,10 +598,26 @@ fn run(saved: &str, action: Action, days: &[f64]) -> Check<JournalView> {
     })
 }
 
+/// Prepare a complete preview, reporting phases and counts without any journal text.
+#[must_use]
+pub fn preview(
+    saved: &str,
+    file: String,
+    days: impl AsRef<[f64]>,
+    progress: impl Fn(String, u32, u32),
+) -> JournalView {
+    progress("Checking the current journal…".into(), 0, 0);
+    run(saved, Action::Import { file }, days.as_ref(), &progress).unwrap_or_else(|message| {
+        JournalView::Error {
+            message: message.to_owned(),
+        }
+    })
+}
+
 /// Calculate a journal revision. Supply consecutive local midnights to account for daylight saving.
 #[must_use]
 pub fn journal(saved: &str, action: Action, days: impl AsRef<[f64]>) -> JournalView {
-    run(saved, action, days.as_ref()).unwrap_or_else(|message| JournalView::Error {
+    run(saved, action, days.as_ref(), &|_, _, _| {}).unwrap_or_else(|message| JournalView::Error {
         message: message.to_owned(),
     })
 }
@@ -580,6 +639,29 @@ mod tests {
     }
     fn saved(v: &Value) -> &str {
         v["saved"].as_str().unwrap()
+    }
+
+    #[test]
+    fn recovers_valid_defaults_without_overriding_personal_settings() {
+        let backup = |value: &str| {
+            json!({"type":"Import","file":json!({"trackers":{
+            "energy":{"type":"range","min":"-5","max":"5","step":"1","default":value}
+        }}).to_string()})
+        };
+        let old = request("", backup("1.5"));
+        assert!(tracker(&old, "energy")["tracker"]["preset"].is_null());
+        let restored = request(saved(&old), backup("0"));
+        assert_eq!(restored["report"]["defaults"], json!(["energy"]));
+        assert_eq!(tracker(&restored, "energy")["tracker"]["preset"], 0.0);
+        let repeated = request(saved(&restored), backup("3"));
+        assert_eq!(saved(&repeated), saved(&restored));
+        assert_eq!(
+            saved(&request(
+                "",
+                json!({"type":"Import","file":saved(&restored)})
+            )),
+            saved(&restored)
+        );
     }
 
     #[test]

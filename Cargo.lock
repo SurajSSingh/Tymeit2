@@ -165,6 +165,7 @@ dependencies = [
  "anyhow",
  "app-core",
  "console_error_panic_hook",
+ "js-sys",
  "serde",
  "tempfile",
  "tsify",

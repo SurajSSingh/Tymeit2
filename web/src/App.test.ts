@@ -60,7 +60,7 @@ it("saves the sleep interval with just the selected rating", async () => {
   await tap("Sleep Start timer");
   await tap(/^Sleep .*Stop timer/u);
   const form = within(await screen.findByRole("dialog", { name: /Sleep check-in/u }));
-  const save = form.getByRole("button", { name: "Save answers" });
+  const save = form.getByRole("button", { name: "Save now" });
   expect(save).toBeDisabled();
   const rested = within(form.getByRole("group", { name: /How rested/u }));
   await fireEvent.click(rested.getByRole("button", { name: "4" }));
@@ -81,7 +81,7 @@ it("keeps the duration on skip and saves a later meal with food details", async 
   await fireEvent.input(await screen.findByLabelText("What did you eat?"), {
     target: { value: "Soup and bread" },
   });
-  await tap("Save answers");
+  await tap("Save now");
   expect(
     await screen.findByRole("button", { name: /#eating\([\d.]+\) #food Soup and bread/u }),
   ).toBeVisible();
@@ -105,7 +105,7 @@ it("asks a custom question for a linked tracker and allows unlinking", async () 
   await tap(/^Focus .*Stop timer/u);
   expect(await screen.findByText(prompt)).toBeVisible();
   await tap("3");
-  await tap("Save answers");
+  await tap("Save now");
   expect(await screen.findByRole("button", { name: "Energy 3" })).toBeVisible();
   await tap("Edit Focus");
   await tap("Remove question for energy");

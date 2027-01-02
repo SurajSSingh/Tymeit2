@@ -49,3 +49,23 @@ test("a waiting update leaves drafts alone and reloads only on request", async (
   await Promise.all([page.waitForEvent("load"), update.click()]);
   await expect(page.getByText("Still writing")).toBeVisible();
 });
+
+test("prepares a local backup offline and can cancel the review", async ({ page, context }) => {
+  await page.goto("./");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByRole("button", { name: "Import Nomie" }).click();
+  await page.getByLabel("Choose JSON file").setInputFiles({
+    name: "offline.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ events: [{ note: "Private offline note", end: 1700000000 }] }),
+    ),
+  });
+  await expect(page.getByRole("button", { name: "Confirm import" })).toBeEnabled();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Timeline" }).click();
+  await expect(page.getByText("Your entries will appear here.")).toBeVisible();
+});

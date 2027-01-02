@@ -1,46 +1,37 @@
 <script lang="ts">
   import { FileUp } from "@lucide/svelte";
-  import { onDestroy } from "svelte";
 
   import type { QuestionLink } from "../platform/backend.ts";
   import ImportDetails from "./ImportDetails.svelte";
+  import ImportProgress from "./ImportProgress.svelte";
   import ImportTimers from "./ImportTimers.svelte";
   import type { Journal } from "./journal.svelte.ts";
   import SuggestedQuestions from "./SuggestedQuestions.svelte";
-  let { journal, close, complete }: { journal: Journal; close: () => void; complete: () => void } =
-    $props();
+  let {
+    journal,
+    close,
+    complete,
+    hide,
+  }: { journal: Journal; close: () => void; complete: () => void; hide: () => void } = $props();
   let selected = $state.raw<QuestionLink[]>([]);
-  let resume = $state<string[]>([]);
-  let loading = $state(false);
-  const controller = new AbortController();
-  onDestroy(() => controller.abort());
+  const progress = $derived(!journal.preview || journal.busy ? journal.job : undefined);
+  const incoming = $derived(journal.preview?.report);
+  let resume = $derived(incoming && !incoming.nomie ? [...incoming.running] : []);
   async function confirmImport(running: string[]) {
     const dismiss = running.filter((tag) => !resume.includes(tag));
-    if (await journal.run({ type: "LinkQuestions", links: selected, dismiss })) complete();
+    if (await journal.confirm({ type: "LinkQuestions", links: selected, dismiss })) complete();
   }
-  async function read(input: HTMLInputElement) {
+  function read(input: HTMLInputElement) {
     const file = input.files?.[0];
-    if (!file) return;
-    loading = true;
-    try {
-      const content = await file.text();
-      if (controller.signal.aborted) return;
-      if (await journal.run({ type: "Import", file: content })) {
-        if (controller.signal.aborted) journal.preview = undefined;
-        const report = journal.preview?.report;
-        resume = report && !report.nomie ? [...report.running] : [];
-      }
-    } catch {
-      journal.error = "Could not read this file.";
-    } finally {
-      input.value = "";
-      loading = false;
-    }
+    if (file) void journal.prepare(file);
+    input.value = "";
   }
 </script>
 
 <div class="grid gap-4 text-sm leading-relaxed">
-  {#if journal.preview}
+  {#if progress}
+    <ImportProgress {journal} {hide} {close} job={progress} />
+  {:else if journal.preview}
     {const { report, entries } = $derived(journal.preview)}
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {#each [[report.added, "New entries"], [report.trackers, "New trackers"], [report.duplicates, "Duplicate notes"], [report.skipped, "Unreadable items"]] as item}
@@ -70,7 +61,12 @@
       <button
         class="btn primary"
         disabled={journal.busy ||
-          report.added + report.trackers + report.forms.length + selected.length === 0}
+          report.added +
+            report.trackers +
+            report.forms.length +
+            report.defaults.length +
+            selected.length ===
+            0}
         onclick={() => confirmImport(report.running)}
       >
         Confirm import
@@ -85,13 +81,12 @@
       Your data stays on this device. You’ll review the counts before saving.
     </p>
     <label class="btn primary relative cursor-pointer">
-      <FileUp />{loading ? "Reading…" : "Choose JSON file"}
+      <FileUp />Choose JSON file
       <input
         aria-label="Choose JSON file"
         class="absolute inset-0 w-full cursor-pointer opacity-0"
         type="file"
         accept=".json,application/json"
-        disabled={loading}
         onchange={(e) => void read(e.currentTarget)}
       />
     </label>

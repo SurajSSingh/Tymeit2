@@ -12,12 +12,37 @@
     panel,
     close,
     complete,
-  }: { journal: Journal; panel: Panel; close: () => void; complete: () => void } = $props();
+    hide,
+  }: { journal: Journal; panel: Panel; close: () => void; complete: () => void; hide: () => void } =
+    $props();
 </script>
 
 {#if panel.kind === "backup"}
-  <Modal title={journal.preview ? "Review import" : "Import backup"} {close} error={journal.error}>
-    <Backup {journal} {close} {complete} />
+  <Modal
+    title={journal.preview ? "Review import" : "Import backup"}
+    locked={journal.busy}
+    {close}
+    error={journal.error}
+  >
+    <Backup {journal} {close} {complete} {hide} />
+  </Modal>
+{:else if panel.kind === "discard"}
+  {const timer = $derived(panel.tracker)}
+  <Modal title={"Discard " + timer.label + "?"} {close} error={journal.error}>
+    <p>This stops the timer without logging any time. Closing this window keeps it running.</p>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      <button class="btn" onclick={close}>Keep running</button>
+      <button
+        class="btn bg-red-600 text-white"
+        disabled={journal.busy}
+        onclick={async () => {
+          if (await journal.run({ type: "DiscardTimer", tag: timer.tag, started: timer.started }))
+            close();
+        }}
+      >
+        Discard timer
+      </button>
+    </div>
   </Modal>
 {:else if panel.kind === "followup"}
   <Modal

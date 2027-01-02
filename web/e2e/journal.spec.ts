@@ -87,7 +87,7 @@ test("a Nomie survey survives reopening a running timer and answering after the 
   await dialog.getByLabel("Dreams", { exact: true }).fill("0");
   await dialog.getByLabel("Water", { exact: true }).fill("1.5");
   await dialog.getByRole("button", { name: "Sun" }).click();
-  await dialog.getByRole("button", { name: "Save answers" }).click();
+  await dialog.getByRole("button", { name: "Save now" }).click();
   await expect(dialog).toHaveCount(0);
   await page.reload();
   const entry = page.getByRole("button", { name: /#sleep\(/u });

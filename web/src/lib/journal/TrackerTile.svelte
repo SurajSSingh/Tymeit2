@@ -70,10 +70,10 @@
     </span>
   </button>
   <button
-    class="icon absolute top-0.5 right-0.5"
-    aria-label={"Edit " + t.label}
+    class={["absolute top-0.5 right-0.5", t.started ? "px-3 py-2 text-sm font-semibold" : "icon"]}
+    aria-label={(t.started ? "Cancel timer " : "Edit ") + t.label}
     onclick={() => edit(t)}
   >
-    <EllipsisVertical size={21} />
+    {#if t.started}Cancel{:else}<EllipsisVertical size={21} />{/if}
   </button>
 </div>

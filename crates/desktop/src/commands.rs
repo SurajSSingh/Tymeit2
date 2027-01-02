@@ -15,3 +15,15 @@ pub(crate) fn journal(
 ) -> app_core::JournalView {
     app_core::journal(saved, action, days)
 }
+
+#[tauri::command(async)]
+pub(crate) fn preview(
+    saved: &str,
+    file: String,
+    days: Vec<f64>,
+    on_progress: tauri::ipc::Channel<(String, u32, u32)>,
+) -> app_core::JournalView {
+    app_core::preview(saved, file, days, move |message, done, total| {
+        drop(on_progress.send((message, done, total)));
+    })
+}
