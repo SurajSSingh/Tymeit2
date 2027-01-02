@@ -59,6 +59,18 @@ pub(crate) async fn storage_set(
 }
 
 #[tauri::command]
+pub(crate) async fn storage_compare_exchange(
+    store: State<'_, AppStore>,
+    key: String,
+    expected: Option<String>,
+    value: String,
+) -> Result<bool, StorageError> {
+    Ok(store
+        .compare_exchange(&key, expected.as_deref(), &value)
+        .await?)
+}
+
+#[tauri::command]
 pub(crate) async fn storage_remove(
     store: State<'_, AppStore>,
     key: String,

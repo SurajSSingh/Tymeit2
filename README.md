@@ -1,56 +1,65 @@
-# Rust + Tauri + Svelte template
+# Tymeit
 
-<!-- #region template -->
+A local journal for notes, habits and time. This is a fresh start for [Tymeit](https://github.com/SurajSSingh/Tymeit). The tracker board and note syntax follow [Nomie 6](https://github.com/open-nomie/nomie6-oss). The [Time It prototype](https://github.com/AJayClauGermany/nomie-2-time-it-prototyping) informed the preview and timer model. The interface uses [Skeleton](https://www.skeleton.dev/) with Tailwind.
 
-A template for apps that run on the desktop and as an installable web app, from the same frontend. It also becomes an app for the desktop only, a pure Rust project or a pure web project.
+## Start tracking
 
-## Starting a project
+Tap a counter once, choose a rating, or tap a timer to start and again to stop. A timer keeps its start time across restarts. A stopped timer records seconds at its end time. Open the entry to see the interval and notes logged during it. Use the date controls for missed days.
 
-1. Create a repository from this template, and [set up your computer](#setup).
-2. If you do not need all of it, choose [another shape](#shapes), such as `mask eject desktop`, and commit that.
-3. Give it a name. This also removes the example, `mask eject`, and what is only about the template:
+Write `Lunch #water(2) @sam +work` to log two glasses. Search for any part in Timeline, then open a result to edit its text or time or delete it. Stats shows seven local days ending on the selected date. Add a tracker for any tag you want to see there.
 
-   ```bash
-   mask init "My Notes" --identifier org.example.my-notes --icon notes.svg
-   ```
+## Questions after a timer
 
-   The identifier says where the app keeps its data, so choose one that nobody else has and that you will not want to change. Without an icon, the one of the template gets another colour.
+In a new journal, try **Sleep**, **Exercise** or **Eating**. Tap once to start and again to stop. The time is already saved when the questions appear. Choose a rating, tap it again to clear it, or leave any field blank. **Skip** keeps the time alone. **Save answers** adds the answers to the same entry, such as `#sleep(27000) #rested(4)`. They count on the day you stopped.
 
-4. Run `mask check`, look at the changes, and commit them. Until then, `mask check` and CI fail in every repository but this one.
+In an existing journal, choose **More → Add starter questions** to add the examples. This skips running timers, timers with questions and tags of incompatible types. Existing entries stay intact.
 
-What is left shows its name and version, and passes every check. [AGENTS.md](AGENTS.md) explains how to add a feature. [CHANGELOG.md](CHANGELOG.md) says what projects that already exist should take over.
+For a custom routine, use **+** to create any missing trackers first. For example, make Groggy and Rested scales from 1 to 5, or Food a note. Open the timer’s **⋮** menu, choose **After stopping → Add follow-up tracker**, and enter a question or leave the tracker name as the prompt. Repeat in the order you want and save the timer. Removing a question leaves past entries intact.
 
-## Shapes
+## Moving from Nomie
 
-| Project     | Interface                                            | Backend                                                     | Command                    |
-| ----------- | ---------------------------------------------------- | ----------------------------------------------------------- | -------------------------- |
-| Tauri app   | Svelte, on the desktop and in browsers               | Rust, through Tauri or as WebAssembly                       | None, this is the template |
-| Desktop app | Svelte, on the desktop                               | Rust, through Tauri                                         | `mask eject desktop`       |
-| Rust        | A command line, a terminal interface, or one you add | Rust, called directly                                       | `mask eject rust`          |
-| Static site | Svelte, with the pages and routing of SvelteKit      | None                                                        | `mask eject web`           |
-| Web server  | The same                                             | SvelteKit, through an endpoint                              | `mask eject web --server`  |
-| Web server  | The same                                             | SvelteKit, through remote functions, which are experimental | `mask eject web --remote`  |
+1. Keep your original Nomie export in a private place. In Nomie 6 choose **More → My Data → Backup Now**. Stop active timers first if the activity is finished.
+2. If you already use Tymeit, save **More → Export Tymeit JSON** before merging. Use a fresh browser profile for a rehearsal. In a fresh journal, import before logging anything so the unused starter trackers give way to your Nomie setup.
+3. Choose **Import Nomie** and select the JSON file. Check the date range, duplicate notes, skipped items and tracker conflicts. **Shareable counts only** gives you a diagnostic summary without names, dates, notes, IDs or coordinates. Review the counts before sharing them. Cancel makes no changes.
+4. For each new timer with a start time, check its date. Tick **Resume** only if the activity is still in progress. An unchecked timer starts idle and adds no elapsed time. Nomie starts default to unchecked. A Tymeit restore defaults to resuming.
+5. Confirm, then check a few old dates, measurements and timer intervals. Export Tymeit JSON and restore that file in another fresh profile. Compare counts and spot-check the same entries before making Tymeit your daily journal.
 
-Mask and mise stay, without the commands and tools that the shape does not need. So do the sandbox for agents and `.env.schema`, which then generates types for the languages that are left. A desktop app still runs in a browser during development and tests, because that is quicker. CI ejects and tests every shape on each change, so none can quietly break. [docs/template.md](docs/template.md) explains how it works.
+The importer reads Nomie 6 books, earlier JSON event arrays with numeric or offset ISO timestamps, and Tymeit JSON. It keeps note text, end times (or starts), tracker names, units, scales, choices and the first matching board per tag. Log-only files get numeric trackers. Repeated imports keep local edits, tracker settings and running timers. When Nomie reuses an ID for different text or times, Tymeit retains distinct versions and flags them for review. Deleting a note and importing the original again can bring it back.
 
-[ARCH-003](docs/decisions/ARCH-003-sveltekit-only-without-rust.md) says why SvelteKit is only used without Rust. <!-- #tauri -->
+Totals understand simple arithmetic such as `#pages(10+5)` and compatible units such as `#walk(1.6mile)` on a kilometre tracker. Values with an unknown tracker or unsupported unit remain in the text. A one-second timer value in a tagged Nomie survey that asks about that timer is treated as a likely default. The text stays intact. Edit the value to `1.0` if it was a genuine one-second stop.
 
-<!-- #endregion template -->
+If a Nomie note template contains exactly one known timer, the import preview lists its other known trackers as questions for that new timer. Multiple timers in a template need manual setup. Existing timers keep their settings unless you choose more questions.
+
+**Suggested questions** looks for the same tracker at two or more distinct stops of a timer in the backup. It counts tags in the stop entry and in notes up to three minutes later if only one stop could match. For example, logging Mood after two of three Sleep sessions offers Mood with “2 of 3 stops”. Duplicate entries and repeated tags count once. Running timers are skipped.
+
+Select individual questions or **Select all** before confirming. Leaving them unchecked keeps your current setup. You can import the same backup again to add questions without duplicating notes. Only stopping a timer triggers questions today.
+
+**Keep both backups private.** Tymeit exports contain plain text, including imported coordinates, place names, time offsets, scores and pin information when present. Location-only records with coordinates use the place name or “Location”. Unsupported tracker types become note prompts. Attachments, contacts, dashboards, plugins, goals and unreadable records stay in the original Nomie file.
+
+There is no sync. Each browser profile and origin has its own store. Desktop storage is separate. Export reads the latest saved journal for that store. If a save reports another window has changed the journal, copy your unsaved text before reloading and trying again.
+
+## Install and publish
+
+In the repository settings select **Pages → Build and deployment → Source → GitHub Actions**. The Web workflow tests the production app under `/Tymeit2/` and deploys that build after a successful run on `main`. Pull requests only run the tests.
+
+Visit [Tymeit](https://surajssingh.github.io/Tymeit2/) online once after deployment. Use your browser’s install command or **Share → Add to Home Screen** on iOS. Open the installed app online before taking it offline. Check that your entries are there before removing another copy.
+
+For a local production preview, run `pnpm --filter web build --base /Tymeit2/` and `pnpm --filter web exec vp preview --base /Tymeit2/`. Plain `mask build web` builds at the origin root for desktop and local use.
 
 ## Where things are
 
-| Folder           | Contains                                                           |
-| ---------------- | ------------------------------------------------------------------ |
-| `crates/core`    | Application logic, no Tauri <!-- #rust -->                         |
-| `crates/cli`     | Command-line interface to the core <!-- #rust -->                  |
-| `crates/storage` | Key-value storage, as a JSON file or SQLite <!-- #rust -->         |
-| `crates/desktop` | Tauri shell around the core <!-- #tauri -->                        |
-| `crates/env`     | Environment variables, generated from `.env.schema` <!-- #rust --> |
-| `crates/wasm`    | The core as WebAssembly, for browsers <!-- #tauri -->              |
-| `web`            | The interface, in Svelte <!-- #web -->                             |
-| `openspec`       | What the app does, and the changes in progress                     |
-| `docs`           | How things are done, and why they are built this way               |
-| `skill-library`  | Skills for agents, to pick from. Inactive until copied             |
+| Folder           | Contains                                               |
+| ---------------- | ------------------------------------------------------ |
+| `crates/core`    | Application logic, no Tauri                            |
+| `crates/cli`     | Command-line interface to the core                     |
+| `crates/storage` | Key-value storage, as a JSON file or SQLite            |
+| `crates/desktop` | Tauri shell around the core                            |
+| `crates/env`     | Environment variables, generated from `.env.schema`    |
+| `crates/wasm`    | The core as WebAssembly, for browsers                  |
+| `web`            | The interface, in Svelte                               |
+| `openspec`       | What the app does, and the changes in progress         |
+| `docs`           | How things are done, and why they are built this way   |
+| `skill-library`  | Skills for agents, to pick from. Inactive until copied |
 
 ## Setup
 
@@ -60,7 +69,7 @@ Mask and mise stay, without the commands and tools that the shape does not need.
 mise trust && mise bootstrap
 ```
 
-On Debian and Ubuntu, that includes system libraries, and asks before installing them. Elsewhere, install [what Tauri needs](https://v2.tauri.app/start/prerequisites/) yourself first. If you only work on the interface, leave them out with `mise bootstrap --skip packages`. <!-- #tauri -->
+On Debian and Ubuntu, that includes system libraries, and asks before installing them. Elsewhere, install [what Tauri needs](https://v2.tauri.app/start/prerequisites/) yourself first. If you only work on the interface, leave them out with `mise bootstrap --skip packages`.
 
 If your own mise configuration has a `[bootstrap]` section, this applies it too.
 
@@ -70,19 +79,13 @@ If you use Nix, `nix-shell` has the tools instead of mise. [docs/nix.md](docs/ni
 
 From then on, [Mask](https://github.com/jacobdeichert/mask) runs everything, so there is no need to remember what uses pnpm and what uses Cargo.
 
-<!-- #region tauri -->
-
 ```bash
 mask dev desktop
 ```
 
-<!-- #endregion tauri -->
-
-`mask dev` runs the app in a browser, at http://localhost:5173. <!-- #web -->
+`mask dev` runs the app in a browser, at http://localhost:5173.
 
 `mask --help` lists all commands, and [maskfile.md](maskfile.md) shows what each one runs. [AGENTS.md](AGENTS.md) explains how to add a feature.
-
-<!-- #region tauri -->
 
 ## Trying it without setting anything up
 
@@ -93,8 +96,6 @@ CI builds the app for every pull request. On the page of the repository, open Ac
 - **Other Linux:** make the `.AppImage` executable with `chmod +x <file>`, then start it.
 
 Releases are prepared but switched off: see [the draft workflow](.github/drafts/release.yml).
-
-<!-- #endregion tauri -->
 
 ## Working with agents
 
@@ -110,23 +111,6 @@ This runs an agent in a sandbox, on macOS and Linux. It can edit the project, ru
 
 What it does not cover: an agent can read most other files in your home folder, and environment variables that `.env.schema` does not mention. A token there, or in the address of a Git remote, still works. The code it writes also runs without limits once you run it yourself, so look at the changes first.
 
-<!-- #region template -->
+---
 
-## What is included
-
-- **One set of commands:** Mask runs every task, for the frontend, Rust or both. mise pins the tools and sets up a new computer.
-- **Rust:** Clippy with `pedantic`, `nursery`, `cargo` and selected `restriction` lints, cargo-nextest, and cargo-deny for vulnerabilities and licences.
-- **Web:** Vite+ for building, testing, formatting, strict type-aware linting and commit hooks. Svelte 5, TypeScript 7, Tailwind 4, the shadcn-svelte registry without any components, and Effect 4 with its own diagnostics.
-- **Same app everywhere:** one Rust core, through Tauri on the desktop and as WebAssembly on the web. Storage, HTTP and notifications are services with an implementation for each. One contract tests both.
-- **Agents in a sandbox:** [fence](https://fencesandbox.com) limits files and websites for any agent. [varlock](https://varlock.dev) keeps secrets away from them, and generates types for Rust and TypeScript from one schema.
-- **Architecture as rules:** Fallow finds unused code, copies and forbidden imports in the frontend. cargo-deny and cargo-shear do the same for crates. [AGENTS.md](AGENTS.md) explains when to use a type, a rule or a test.
-- **Proof before tests:** archgate looks for flags that contradict each other and for order that only a comment explains, in Rust, TypeScript and Svelte. For what types cannot express, `mask prove` checks proofs with Kani, which hold for every input. It is optional, and CI only installs it once there is a proof.
-- **Documentation that keeps up:** each change is a prototype, a feature or a repair, with just the documents that it needs. OpenSpec turns them into specs, and archgate checks them. [docs/README.md](docs/README.md) explains how.
-- **The running app reports back:** `mask logs` shows errors from the page, Rust and the build in one place, and `mask slow` says how long each operation took and how often it failed. Slow interactions and SQL are logged too, and a profiling build works with samply. `pnpm dev` runs the app without writing any of it down.
-- **More when you ask for it:** `mask inspect` lets an agent see and click in the real desktop app, `mask browser` finds what makes a page slow, and `mask review` comments on a Svelte component. None of them is installed until its first use.
-- **No drift:** the TypeScript types come from the Rust types, with tauri-specta for the desktop and tsify for the web. SQL is checked against the migrations while compiling. Clippy keeps anything browsers lack out of the core.
-- **Tests at every level:** cargo-nextest for Rust, Vitest for components in a real browser, Playwright for the web app without Tauri, and WebDriver for the real desktop app. Property tests try random actions, text and storage operations, and snapshots show what each state of a component looks like to a screen reader. CI also compiles the app for macOS and Windows, builds it for Linux and macOS, and starts it there.
-
-`tauri-specta` and `specta` are release candidates, so their versions are pinned exactly.
-
-<!-- #endregion template -->
+Made from [a template](https://github.com/AJayClauGermany/rust-tauri-svelte-template), as it was on 2026-12-29. [Its changelog](https://github.com/AJayClauGermany/rust-tauri-svelte-template/blob/main/CHANGELOG.md) says what has been fixed since.

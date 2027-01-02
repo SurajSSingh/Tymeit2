@@ -9,13 +9,12 @@ What the app does, why it was built that way, and what is being changed. Agents 
 | What did we change before?         | `openspec/changes/archive`                                  | Finishing a change               |
 | Why is it built this way?          | [`docs/decisions`](decisions)                               | `mask decide`                    |
 | Where does code go, how to check?  | [`AGENTS.md`](../AGENTS.md)                                 | Hand, when a tool cannot enforce |
-| How to do what most apps need?     | [`docs/recipes.md`](recipes.md)                             | Hand <!-- #tauri -->             |
+| How to do what most apps need?     | [`docs/recipes.md`](recipes.md)                             | Hand                             |
 | How to write which test?           | [`docs/testing.md`](testing.md)                             | Hand                             |
-| How to see what the app does?      | [`docs/running-app.md`](running-app.md)                     | Hand <!-- #web -->               |
+| How to see what the app does?      | [`docs/running-app.md`](running-app.md)                     | Hand                             |
 | How to add a variable?             | [`docs/environment-variables.md`](environment-variables.md) | Hand                             |
 | What can agents do in the sandbox? | [`docs/sandbox.md`](sandbox.md)                             | Hand                             |
 | How to use Nix instead of mise?    | [`docs/nix.md`](nix.md)                                     | Hand                             |
-| How to change the template?        | [`docs/template.md`](template.md)                           | Hand <!-- #template -->          |
 | What can agents be taught?         | [`skill-library`](../skill-library), if you want            | Hand                             |
 
 ## Three levels

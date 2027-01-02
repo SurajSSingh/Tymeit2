@@ -1,9 +1,21 @@
-import type { Layer } from "effect";
+import { Context, type Effect, type Layer } from "effect";
 import type { HttpClient } from "effect/http";
 import type { KeyValueStore } from "effect/persistence";
 
 import type { Backend } from "./backend.ts";
 import type { Notifications } from "./notifications.ts";
+
+/** Compare and replace a key in the same transaction. */
+export class AtomicWrite extends Context.Service<
+  AtomicWrite,
+  {
+    readonly replace: (
+      key: string,
+      expected: string | undefined,
+      value: string,
+    ) => Effect.Effect<boolean, KeyValueStore.KeyValueStoreError>;
+  }
+>()("web/lib/platform/AtomicWrite") {}
 
 /**
  * Everything the app needs from its surroundings. `web/` and `tauri/` both implement all of it, so
@@ -11,6 +23,7 @@ import type { Notifications } from "./notifications.ts";
  * type errors, then describe its behaviour in `contract.ts`.
  */
 export type Platform =
+  | AtomicWrite
   | Backend
   | HttpClient.HttpClient
   | KeyValueStore.KeyValueStore

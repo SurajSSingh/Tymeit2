@@ -28,30 +28,4 @@ mod tests {
         assert_eq!(output.stdout, b"");
         assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand"));
     }
-
-    // #region example
-    #[test]
-    fn greets() {
-        let output = app(&["greet", "Ada"]);
-        assert!(output.status.success());
-        assert_eq!(output.stdout, b"Hello, Ada!\n");
-    }
-
-    #[test]
-    fn explains_rejected_names() {
-        let output = app(&["greet", ""]);
-        assert!(!output.status.success());
-        assert_eq!(output.stdout, b"");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("name must not be empty"));
-    }
-
-    #[cfg(feature = "tui")]
-    #[test]
-    fn refuses_to_draw_into_a_pipe() {
-        let output = app(&["tui"]);
-        assert!(!output.status.success());
-        assert_eq!(output.stdout, b"");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("needs a terminal"));
-    }
-    // #endregion example
 }

@@ -1,8 +1,5 @@
 //! Command-line interface to `app-core`.
 
-#[cfg(feature = "tui")] // #example
-mod tui; // #example
-
 use std::io::{self, Write as _};
 
 use clap::{Parser, Subcommand};
@@ -20,28 +17,10 @@ struct Cli {
 enum Command {
     /// Say which version this is.
     About,
-    // #region example
-    /// Greet someone by name.
-    Greet {
-        /// Who to greet.
-        name: app_core::Name,
-    },
-    /// Open the terminal interface.
-    #[cfg(feature = "tui")]
-    Tui,
-    // #endregion example
 }
 
 fn main() -> anyhow::Result<()> {
     let Cli { command } = Cli::parse();
-
-    // #region example
-    // Logs would garble the terminal interface, so it only logs if stderr goes elsewhere: `2>log`.
-    #[cfg(feature = "tui")]
-    if matches!(command, Command::Tui) && io::IsTerminal::is_terminal(&io::stderr()) {
-        return tui::run();
-    }
-    // #endregion example
 
     // Logs go to stderr so stdout stays usable in pipes. `RUST_LOG=debug` shows more than warnings,
     // including how long each `#[tracing::instrument]` function took.
@@ -57,14 +36,6 @@ fn main() -> anyhow::Result<()> {
 
     match command {
         Command::About => writeln!(io::stdout(), "{}", app_core::about().version)?,
-        // #region example
-        Command::Greet { name } => {
-            let greeting = app_core::greet(&name);
-            writeln!(io::stdout(), "{}", greeting.message)?;
-        }
-        #[cfg(feature = "tui")]
-        Command::Tui => tui::run()?,
-        // #endregion example
     }
     Ok(())
 }

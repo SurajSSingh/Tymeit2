@@ -45,6 +45,11 @@
       // Toolchains and browsers for tests
       "static.rust-lang.org",
       "cdn.playwright.dev",
+
+      // Other documentation
+      "skeleton.dev",
+      "*.skeleton.dev",
+      "*.nomie.app",
     ],
   },
   "filesystem": {
@@ -84,6 +89,14 @@
       ".direnv/**",
       "~/.local/share/direnv/**",
     ],
+  },
+  "macos": {
+    "mach": {
+      // Chromium's headless shell uses this service for communication between processes.
+      // The suffix is the process ID.
+      "lookup": ["org.chromium.Chromium.MachPortRendezvousServer.*"],
+      "register": ["org.chromium.Chromium.MachPortRendezvousServer.*"],
+    },
   },
   "command": {
     // Nix and some distributions have one program for `chroot`, `cat` and all the others. Forbidding one

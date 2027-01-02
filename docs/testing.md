@@ -7,13 +7,11 @@
 For what must always hold, but has too many inputs to try or prove: text, lists, and actions in any order. They try random inputs, and show the one that failed.
 
 - In TypeScript, `it.prop` from `@effect/vitest`. The contract in `web/src/lib/platform/contract.ts` checks any text the same way.
-- In Rust, `proptest`. The contract in `crates/storage` is an example. <!-- #rust -->
+- In Rust, `proptest`. The contract in `crates/storage` is an example.
 
 Random inputs only find what they are likely to reach. Break the code on purpose and see the property fail, several times. If it does not, make inputs that collide more often, such as few different keys, or longer lists of actions.
 
 A failing test prints how to repeat it: a `Replay` value in TypeScript, for `arbitrary: { replay }`, and a file in `proptest-regressions` in Rust, which you commit.
-
-<!-- #region web -->
 
 ## Snapshots of components
 
@@ -32,14 +30,9 @@ it("says when it is offline", async () => {
 
 The first run fills it in. After an intended change, update them with `pnpm --filter web test -u`, and review the difference like code. A snapshot that nobody reads proves nothing.
 
-<!-- #endregion web -->
-<!-- #region rust -->
-
 ## Snapshots in Rust
 
 [insta](https://insta.rs) does the same for what a program prints or draws. Update them with `INSTA_UPDATE=always cargo nextest run`.
-
-<!-- #endregion rust -->
 
 ## End-to-end tests
 
@@ -50,10 +43,6 @@ They are slow, and break for reasons that have nothing to do with the app. Two t
 
 Other new features need none, because `contract.ts` already covers the way from the page to what is behind it.
 
-<!-- #region rust -->
-
 ## Would the tests notice?
 
 `mask mutants` makes small mistakes in the core on purpose, and lists the ones that no test caught. Run it after larger changes, not every time.
-
-<!-- #endregion rust -->

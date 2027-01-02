@@ -72,17 +72,22 @@ jobs:
       - run: vp run --filter desktop build --target universal-apple-darwin --bundles app,dmg
       - name: Check that it is signed, starts and keeps running
         run: |
-          app="$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app)"
-          program="$(ls "$app"/Contents/MacOS/*)"
+          # Restored Cargo caches may also contain the template's App.app.
+          app="target/universal-apple-darwin/release/bundle/macos/Tymeit.app"
+          executable="$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+          program="$app/Contents/MacOS/$executable"
+          test -x "$program"
           codesign --verify --deep --strict --verbose=2 "$app"
-          lipo "$program" -verify_arch arm64 x86_64
+          architectures="$(lipo -archs "$program")"
+          echo "Architectures: $architectures"
+          [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
           "$program" &
           sleep 15
           # Fails if it is not running any more.
           kill $!
       - uses: actions/upload-artifact@v7
         with:
-          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: target/universal-apple-darwin/release/bundle/dmg/Tymeit_*.dmg
           archive: false
           if-no-files-found: error
           retention-days: 30

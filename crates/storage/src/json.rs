@@ -15,6 +15,7 @@ type Entries = BTreeMap<String, String>;
 pub struct JsonStore {
     path: PathBuf,
     entries: Mutex<Entries>,
+    _lock: std::fs::File,
 }
 
 impl JsonStore {
@@ -25,6 +26,20 @@ impl JsonStore {
     /// Returns an error if the file exists but cannot be read or parsed.
     pub async fn open(path: impl Into<PathBuf>) -> Result<Self, StoreError> {
         let path = path.into();
+        // The data file is replaced on each save. Lock a stable sibling so two
+        // desktop processes cannot hold independent writable snapshots.
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).await?;
+        }
+        let lock = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path.with_extension("lock"))
+            .await?
+            .into_std()
+            .await;
+        lock.try_lock().map_err(io::Error::from)?;
         let entries = match fs::read(&path).await {
             Ok(json) => serde_json::from_slice(&json)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => Entries::new(),
@@ -32,19 +47,25 @@ impl JsonStore {
         };
         Ok(Self {
             path,
+            _lock: lock,
             entries: Mutex::new(entries),
         })
     }
 
     /// Applies `change` in memory only after it has reached the disk.
-    async fn update(&self, change: impl FnOnce(&mut Entries) + Send) -> Result<(), StoreError> {
+    async fn update(
+        &self,
+        change: impl FnOnce(&mut Entries) -> bool + Send,
+    ) -> Result<bool, StoreError> {
         let mut entries = self.entries.lock().await;
         let mut updated = entries.clone();
-        change(&mut updated);
+        if !change(&mut updated) {
+            return Ok(false);
+        }
         write_atomically(&self.path, &serde_json::to_vec_pretty(&updated)?).await?;
         *entries = updated;
         drop(entries);
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -56,19 +77,41 @@ impl Store for JsonStore {
     async fn set(&self, key: &str, value: &str) -> Result<(), StoreError> {
         self.update(|entries| {
             entries.insert(key.to_owned(), value.to_owned());
+            true
+        })
+        .await
+        .map(drop)
+    }
+
+    async fn compare_exchange(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        self.update(|entries| {
+            if entries.get(key).map(String::as_str) != expected {
+                return false;
+            }
+            entries.insert(key.to_owned(), value.to_owned());
+            true
         })
         .await
     }
 
     async fn remove(&self, key: &str) -> Result<(), StoreError> {
-        self.update(|entries| {
-            entries.remove(key);
-        })
-        .await
+        self.update(|entries| entries.remove(key).is_some())
+            .await
+            .map(drop)
     }
 
     async fn clear(&self) -> Result<(), StoreError> {
-        self.update(Entries::clear).await
+        self.update(|entries| {
+            entries.clear();
+            true
+        })
+        .await
+        .map(drop)
     }
 
     async fn keys(&self) -> Result<Vec<String>, StoreError> {
@@ -89,6 +132,16 @@ async fn write_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn another_process_cannot_open_a_stale_writable_copy() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("journal.json");
+        let first = JsonStore::open(&path).await.unwrap();
+        assert!(JsonStore::open(&path).await.is_err());
+        drop(first);
+        assert!(JsonStore::open(&path).await.is_ok());
+    }
 
     #[test]
     fn fulfils_the_contract() {

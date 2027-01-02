@@ -6,9 +6,10 @@ import { WebPlatform } from "./web/index.ts";
 
 // The checks that need no server or real browser, for quick feedback. `pnpm e2e` runs all of them.
 const names = [
+  "records a measurement",
+  "saves timer answers",
+  "imports timer suggestions",
   "says its version",
-  "greets, or explains why not", // #example
-  "greets with any text", // #example
   "stores values",
   "stores any text",
 ] as const;

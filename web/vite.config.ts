@@ -5,7 +5,7 @@ import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
 import playwrightConfig from "./playwright.config.ts";
-import { serviceWorker } from "./scripts/service-worker.ts"; // #installable
+import { serviceWorker } from "./scripts/service-worker.ts";
 import { recordTimings } from "./scripts/timings.ts";
 import { rustWasm } from "./scripts/wasm.ts";
 
@@ -20,10 +20,12 @@ export default defineConfig({
         runes: ({ filename }) => (filename.includes("node_modules") ? undefined : true),
       },
     }),
-    serviceWorker(), // #installable
+    serviceWorker(),
     // The tests run in a browser already. Without this, it takes the browser's conditions away.
     svelteTesting({ resolveBrowser: false }),
   ],
+  // Avoid a browser reload halfway through the first test run when viewport tests load.
+  optimizeDeps: { include: process.env["VITEST"] === undefined ? [] : ["vite-plus/test/browser"] },
   publicDir: "static",
   build: { outDir: "build" },
   // Tauri expects this exact port, see `devUrl` in `crates/desktop/tauri.conf.json`.

@@ -21,6 +21,14 @@ pub trait Store: Send + Sync {
     /// Stores `value` under `key`, replacing any earlier value.
     fn set(&self, key: &str, value: &str) -> impl Future<Output = Result<(), StoreError>> + Send;
 
+    /// Writes only if the stored value still matches the caller's snapshot.
+    fn compare_exchange(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
     /// Removes `key`. Does nothing if it is absent.
     fn remove(&self, key: &str) -> impl Future<Output = Result<(), StoreError>> + Send;
 
@@ -47,6 +55,7 @@ mod contract {
     #[derive(Debug, Clone)]
     enum Step {
         Set(String, String),
+        Compare(String, String),
         Remove(String),
         Clear,
         Reopen,
@@ -65,6 +74,7 @@ mod contract {
     fn step() -> impl Strategy<Value = Step> {
         prop_oneof![
             6 => (key(), text()).prop_map(|(key, value)| Step::Set(key, value)),
+            6 => (key(), text()).prop_map(|(key,value)| Step::Compare(key,value)),
             3 => key().prop_map(Step::Remove),
             1 => Just(Step::Clear),
             3 => Just(Step::Reopen),
@@ -82,6 +92,12 @@ mod contract {
             match step {
                 Step::Set(key, value) => {
                     store.set(&key, &value).await?;
+                    map.insert(key, value);
+                }
+                Step::Compare(key, value) => {
+                    let expected = map.get(&key).map(String::as_str);
+                    assert!(store.compare_exchange(&key, expected, &value).await?);
+                    assert!(!store.compare_exchange(&key, None, "stale").await?);
                     map.insert(key, value);
                 }
                 Step::Remove(key) => {

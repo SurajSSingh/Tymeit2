@@ -4,7 +4,7 @@ import { KeyValueStore } from "effect/persistence";
 
 import { Backend } from "./backend.ts";
 import { Notifications } from "./notifications.ts";
-import type { Platform } from "./platform.ts";
+import { AtomicWrite, type Platform } from "./platform.ts";
 
 class Mismatch extends Schema.TaggedError<Mismatch, { readonly brand: unique symbol }>()(
   "Mismatch",
@@ -24,32 +24,62 @@ const saysItsVersion: Check = Effect.gen(function* () {
   yield* expectEqual(/^\d+\.\d+\.\d+/u.test(version), true);
 });
 
-// #region example
-const greets: Check = Effect.gen(function* () {
-  const backend = yield* Backend;
-  // `app-core` tests the logic. This tests the way to it, for results and for errors with fields.
-  yield* expectEqual(yield* backend.greet("Zoë"), { message: "Hello, Zoë!" });
-  yield* expectEqual(yield* Effect.flip(backend.greet("")), { _tag: "EmptyName" });
-  yield* expectEqual(yield* Effect.flip(backend.greet("a".repeat(51))), {
-    _tag: "NameTooLong",
-    max: 50,
-  });
+const journal: Check = Effect.gen(function* () {
+  const result = yield* Backend.use((backend) =>
+    backend.journal(
+      "",
+      { type: "Add", id: "test", at: 123, text: "Lunch #water(2) @sam" },
+      [100, 200],
+    ),
+  );
+  yield* expectEqual(
+    result.status === "Ready" && result.series.find((s) => s.tracker.tag === "water")?.days[0],
+    2,
+  );
 });
 
-// Half of an emoji, as in `"👋".slice(0, 1)`, is text in JavaScript but not in Rust. Greeting it
-// crashed the desktop app, while browsers replace it with "�".
-const greetsWithAnyText: Check = Effect.gen(function* () {
+const stopwatch: Check = Effect.gen(function* () {
   const backend = yield* Backend;
-  const isGreeted = Effect.fn("contract.isGreeted")(function* (text: string) {
-    const name = `<${text.slice(0, 40)}>`;
-    const { message } = yield* backend.greet(name);
-    return message.toWellFormed() === `Hello, ${name.toWellFormed()}!`;
-  });
-  yield* expectEqual(yield* isGreeted("a\uD83D"), true);
-  const result = yield* Arbitrary.checkEffect(Arbitrary.schema(Schema.String), isGreeted);
-  yield* expectEqual(Arbitrary.formatCheckFailure(result), undefined);
+  const timer = { type: "Timer", tag: "sleep" } as const;
+  const start = yield* backend.journal("", { ...timer, id: "start", at: 1000 }, []);
+  if (start.status === "Error") return yield* Effect.fail(start.message);
+  const stop = yield* backend.journal(start.saved, { ...timer, id: "stop", at: 61000 }, []);
+  if (stop.status === "Error") return yield* Effect.fail(stop.message);
+  yield* expectEqual(start.report.questions.length, 0);
+  yield* expectEqual(
+    stop.report.questions.map((q) => q.tag),
+    ["groggy", "rested"],
+  );
+  const result = yield* backend.journal(
+    stop.saved,
+    {
+      type: "Answer",
+      tag: "sleep",
+      id: "stop",
+      answers: [{ tag: "rested", value: "4" }],
+    },
+    [],
+  );
+  yield* expectEqual(result.status === "Ready" && result.entries[0]?.text, "#sleep(60) #rested(4)");
 });
-// #endregion example
+
+const suggestions: Check = Effect.gen(function* () {
+  const backend = yield* Backend;
+  const events = [1700000000, 1700086400].map((end) => ({ end, note: "#sleep(18000) #energy(3)" }));
+  const file = JSON.stringify({
+    events,
+    trackers: { sleep: { type: "timer" }, energy: { type: "range" } },
+  });
+  const preview = yield* backend.journal("", { type: "Import", file }, []);
+  if (preview.status === "Error") return yield* Effect.fail(preview.message);
+  const links = preview.report.suggestions.map((s) => s.link);
+  const linked = yield* backend.journal(preview.saved, { type: "LinkQuestions", links }, []);
+  yield* expectEqual(
+    linked.status === "Ready" &&
+      linked.series.find((s) => s.tracker.tag === "sleep")?.tracker.after?.[0]?.tag,
+    "energy",
+  );
+});
 
 const stores: Check = Effect.gen(function* () {
   const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, "contract:");
@@ -57,6 +87,15 @@ const stores: Check = Effect.gen(function* () {
   yield* expectEqual(yield* store.get("a"), undefined);
   yield* store.remove("a");
 
+  const writer = yield* AtomicWrite;
+  const results = yield* Effect.forEach(
+    ["1", "2"],
+    (value) => writer.replace("contract:a", undefined, value),
+    { concurrency: "unbounded" },
+  );
+  yield* expectEqual(results.filter(Boolean).length, 1);
+  yield* expectEqual(yield* store.get("a"), results[0] === true ? "1" : "2");
+  yield* expectEqual(yield* writer.replace("contract:a", "stale", "3"), false);
   yield* store.set("a", "1");
   yield* store.set("a", 'ünï\n"quoted"');
   yield* store.set("b", "2");
@@ -102,9 +141,10 @@ const notifies: Check = Notifications.use((notifications) =>
  * with `pnpm e2e` and in the desktop app with `pnpm e2e:desktop`. Open `/dev/contract` to see it.
  */
 export const contract = {
+  "records a measurement": journal,
+  "saves timer answers": stopwatch,
+  "imports timer suggestions": suggestions,
   "says its version": saysItsVersion,
-  "greets, or explains why not": greets, // #example
-  "greets with any text": greetsWithAnyText, // #example
   "stores values": stores,
   "stores any text": storesAnyText,
   "fetches over HTTP": fetches,

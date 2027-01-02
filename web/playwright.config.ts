@@ -6,10 +6,12 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Cloud sandboxes may ship their own Chromium, whose version rarely matches Playwright's.
 const preinstalled = path.join(process.env["PLAYWRIGHT_BROWSERS_PATH"] ?? "", "chromium");
-// The full browser, because Playwright's default headless shell lacks notifications and installing.
+// The full browser crashes in the sandbox on macOS. docs/sandbox.md says why.
+const isFencedMac = process.platform === "darwin" && process.env["FENCE_SANDBOX"] !== undefined;
+// Otherwise use the full browser for notifications and app installation.
 const launchOptions = existsSync(preinstalled)
   ? { executablePath: preinstalled }
-  : { channel: "chromium" };
+  : { channel: isFencedMac ? "chromium-headless-shell" : "chromium" };
 
 const isCI = process.env["CI"] !== undefined;
 
@@ -23,22 +25,22 @@ export default defineConfig({
   projects: [
     {
       name: "app",
-      testIgnore: "build.spec.ts", // #installable
-      use: { baseURL: "http://localhost:5173", permissions: ["notifications"] },
+      testIgnore: "build.spec.ts",
+      use: { baseURL: "http://localhost:5218", permissions: ["notifications"] },
     },
-    // #region installable
-    { name: "build", testMatch: "build.spec.ts", use: { baseURL: "http://localhost:4173" } },
-    // #endregion installable
+    {
+      name: "build",
+      testMatch: "build.spec.ts",
+      use: { baseURL: "http://localhost:4173/Tymeit2/" },
+    },
   ],
   webServer: [
-    { command: "vp dev", url: "http://localhost:5173", reuseExistingServer: !isCI },
-    // #region installable
+    { command: "vp dev --port 5218", url: "http://localhost:5218", reuseExistingServer: !isCI },
     // The production build, because offline support does not exist during development.
     {
-      command: "vp build && vp preview --port 4173 --strictPort",
-      url: "http://localhost:4173",
+      command: "vp build --base /Tymeit2/ && vp preview --base /Tymeit2/ --port 4173 --strictPort",
+      url: "http://localhost:4173/Tymeit2/",
       reuseExistingServer: false,
     },
-    // #endregion installable
   ],
 });
