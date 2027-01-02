@@ -1,4 +1,4 @@
-//! A timer owns its questions. The finished note owns the answers.
+//! A timer or survey owns its questions. The finished note owns the answers.
 
 use super::{BTreeSet, Check, Deserialize, Journal, Kind, Report, Serialize, Tracker, seconds};
 
@@ -74,7 +74,11 @@ impl Journal {
         for t in &self.trackers {
             let mut seen = BTreeSet::new();
             for q in &t.after {
-                if t.kind != Kind::Timer || !targets.contains(&q.tag) || !seen.insert(&q.tag) {
+                if !matches!(t.kind, Kind::Timer | Kind::Note)
+                    || t.tag == q.tag
+                    || !targets.contains(&q.tag)
+                    || !seen.insert(&q.tag)
+                {
                     return Err("Choose each follow-up tracker once. Timers cannot be questions.");
                 }
             }
@@ -89,11 +93,7 @@ impl Journal {
     }
 
     pub(super) fn answer(&mut self, tag: &str, id: &str, answers: &[Answer]) -> Check<()> {
-        let timer = self
-            .trackers
-            .iter()
-            .find(|t| t.tag == tag && t.kind == Kind::Timer)
-            .ok_or("Timer not found.")?;
+        let response = self.responses(tag, Kind::Timer, answers)?;
         let entry = self
             .entries
             .iter_mut()
@@ -109,8 +109,19 @@ impl Journal {
         {
             return Err("This timer entry has already changed.");
         }
+        entry.text.push(' ');
+        entry.text.push_str(&response);
+        Ok(())
+    }
+
+    pub(super) fn responses(&self, tag: &str, kind: Kind, answers: &[Answer]) -> Check<String> {
+        let owner = self
+            .trackers
+            .iter()
+            .find(|t| t.tag == tag && t.kind == kind)
+            .ok_or("Tracker not found.")?;
         let mut parts = Vec::new();
-        for q in timer.questions_for(TimerEvent::Stopped) {
+        for q in &owner.after {
             if let Some(answer) = answers.iter().find(|a| a.tag == q.tag) {
                 let tracker = self
                     .trackers
@@ -123,9 +134,7 @@ impl Journal {
         if parts.is_empty() || parts.len() != answers.len() {
             return Err("Choose an answer for a linked tracker.");
         }
-        entry.text.push(' ');
-        entry.text.push_str(&parts.join(" "));
-        Ok(())
+        Ok(parts.join(" "))
     }
 }
 

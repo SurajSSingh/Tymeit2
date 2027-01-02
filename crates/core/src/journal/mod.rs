@@ -4,6 +4,7 @@ mod followups;
 mod import;
 mod patterns;
 mod values;
+mod window;
 
 use followups::{Answer, Question, TimerEvent};
 use patterns::{QuestionLink, Suggestion};
@@ -61,6 +62,17 @@ pub enum Action {
         /// Only fields the person filled in.
         answers: Vec<Answer>,
     },
+    /// Log a group of explicit answers in a single entry.
+    Survey {
+        /// Note tracker that owns these fields.
+        tag: String,
+        /// New entry identifier.
+        id: String,
+        /// Time of the check-in.
+        at: f64,
+        /// Only fields the person filled in.
+        answers: Vec<Answer>,
+    },
     /// Start or finish timing.
     Timer {
         /// Timer name.
@@ -84,7 +96,7 @@ pub struct Entry {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-#[derive(PartialEq, Eq)]
+#[derive(Copy, PartialEq, Eq)]
 enum Kind {
     Count,
     Number,
@@ -144,6 +156,7 @@ pub struct Report {
     running: Vec<String>,
     nomie: bool,
     surveys: Vec<String>,
+    forms: Vec<String>,
     suggestions: Vec<Suggestion>,
     questions: Vec<Question>,
 }
@@ -168,6 +181,10 @@ pub enum JournalView {
     Ready {
         /// Portable backup.
         saved: String,
+        /// Optional smaller working copy with the selected week and all later notes.
+        active: String,
+        /// Older notes and source metadata omitted from the working copy.
+        history: String,
         /// Latest first.
         entries: Vec<Entry>,
         /// Board and its daily statistics.
@@ -238,8 +255,7 @@ impl Entry {
 
 impl Journal {
     fn read(saved: &str) -> Check<Self> {
-        let data: Self = serde_json::from_str(saved)
-            .map_err(|_error| "Cannot read the Tymeit journal. Nothing has been changed.")?;
+        let data = Self::unpack(saved)?;
         if data.tymeit != 1 {
             return Err("Unsupported Tymeit backup version.");
         }
@@ -362,6 +378,19 @@ impl Journal {
                 self.trackers.retain(|t| t.tag != tag);
             }
             Action::Answer { tag, id, answers } => self.answer(&tag, &id, &answers)?,
+            Action::Survey {
+                tag,
+                id,
+                at,
+                answers,
+            } => {
+                let fields = self.responses(&tag, Kind::Note, &answers)?;
+                self.add(Entry {
+                    id,
+                    at,
+                    text: format!("#{tag} {fields}"),
+                })?;
+            }
             Action::Timer { tag, at, id } => {
                 let event = self.timer(&tag, at, id)?;
                 report.questions = self.tracker(&tag)?.questions_for(event).to_vec();
@@ -513,10 +542,13 @@ fn run(saved: &str, action: Action, days: &[f64]) -> Check<JournalView> {
     data.entries.sort_by(|a, b| b.at.total_cmp(&a.at));
     let saved = serde_json::to_string(&data).map_err(|_error| "Could not prepare a backup.")?;
     let spans = spans(&data.entries, &data.trackers, &data.sources);
-    let series = totals(&data.entries, data.trackers, days, &data.sources);
+    let series = totals(&data.entries, data.trackers.clone(), days, &data.sources);
+    let (entries, active, history) = data.into_parts(days)?;
     Ok(JournalView::Ready {
         saved,
-        entries: data.entries,
+        active,
+        history,
+        entries,
         series,
         spans,
         report: Box::new(report),

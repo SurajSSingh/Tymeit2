@@ -229,6 +229,9 @@ impl Nomie {
                 source.trackers(&data["trackers"])?;
             }
             source.add_boards(&data["boards"]);
+        } else if data.get("events").is_none() && data["trackers"].is_object() {
+            source.trackers(&data["trackers"])?;
+            source.add_boards(&data["boards"]);
         }
         if source.rows.is_empty() && source.definitions.is_empty() {
             return Err("No Nomie books, events or trackers found. Choose a JSON backup.");
@@ -326,9 +329,14 @@ impl Nomie {
                 report.skipped = report.skipped.saturating_add(1);
             }
         }
-        for def in self.definitions.values().filter(|t| t["type"] == "note") {
+        for (key, def) in self.definitions.iter().filter(|(_, t)| t["type"] == "note") {
             if let Some(template) = def["note"].as_str() {
-                attach_survey(&mut trackers, template);
+                let tag = def["tag"]
+                    .as_str()
+                    .unwrap_or(key)
+                    .trim_start_matches('#')
+                    .to_lowercase();
+                attach_survey(&mut trackers, &tag, template);
             }
         }
         let surveys = self.survey_timers(&trackers);
@@ -373,21 +381,19 @@ impl Nomie {
 
 // A Nomie combination tracker lists its fields as tags in a note template.
 // With several timers there is no way to know which stop should ask.
-fn attach_survey(trackers: &mut [Tracker], template: &str) {
+fn attach_survey(trackers: &mut [Tracker], owner: &str, template: &str) {
     let mut seen = BTreeSet::new();
-    let mut timer = None;
+    let mut timers = Vec::new();
     let mut questions = Vec::new();
     for (tag, _) in readings(template) {
-        if !seen.insert(tag.clone()) {
+        if tag == owner || !seen.insert(tag.clone()) {
             continue;
         }
         let Some(field) = trackers.iter().find(|t| t.tag == tag) else {
             continue;
         };
         if field.kind == Kind::Timer {
-            if timer.replace(tag).is_some() {
-                return;
-            }
+            timers.push(tag);
         } else {
             questions.push(Question {
                 tag,
@@ -395,8 +401,15 @@ fn attach_survey(trackers: &mut [Tracker], template: &str) {
             });
         }
     }
-    if let Some(tag) = timer
-        && let Some(t) = trackers.iter_mut().find(|t| t.tag == tag)
+    if questions.len() >= 2
+        && let Some(note) = trackers
+            .iter_mut()
+            .find(|t| t.tag == owner && t.kind == Kind::Note)
+    {
+        note.after.clone_from(&questions);
+    }
+    if let [tag] = timers.as_slice()
+        && let Some(t) = trackers.iter_mut().find(|t| &t.tag == tag)
     {
         for q in questions {
             if !t.after.iter().any(|old| old.tag == q.tag) {
@@ -476,15 +489,29 @@ impl Journal {
             .map(|t| t.tag.clone())
             .collect();
         for mut t in other.trackers {
-            if self.tracker(&t.tag).is_ok() {
+            t.after.retain(|q| !local_timers.contains(&q.tag));
+            if let Ok(local) = self.tracker(&t.tag) {
+                // Early imports saved the note tile without its template.
+                if report.nomie
+                    && t.kind == Kind::Note
+                    && local.kind == Kind::Note
+                    && local.after.is_empty()
+                    && !t.after.is_empty()
+                {
+                    local.after = t.after;
+                    report.forms.push(t.tag.clone());
+                }
                 report.retained.push(t.tag);
             } else {
                 if t.started != 0.0 {
                     report.running.push(t.tag.clone());
                 }
-                t.after.retain(|q| !local_timers.contains(&q.tag));
                 if !t.after.is_empty() {
-                    report.surveys.push(t.tag.clone());
+                    if t.kind == Kind::Note {
+                        report.forms.push(t.tag.clone());
+                    } else {
+                        report.surveys.push(t.tag.clone());
+                    }
                 }
                 self.trackers.push(t);
                 report.trackers = report.trackers.saturating_add(1);

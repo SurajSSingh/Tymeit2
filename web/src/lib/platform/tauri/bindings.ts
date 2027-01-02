@@ -110,6 +110,16 @@ tag: string;
 id: string; 
 /**  Only fields the person filled in. */
 answers: Answer[] }) & { at?: never; dismiss?: never; file?: never; links?: never } | 
+/**  Log a group of explicit answers in a single entry. */
+({ type: "Survey"; 
+/**  Note tracker that owns these fields. */
+tag: string; 
+/**  New entry identifier. */
+id: string; 
+/**  Time of the check-in. */
+at: number | null; 
+/**  Only fields the person filled in. */
+answers: Answer[] }) & { dismiss?: never; file?: never; links?: never } | 
 /**  Start or finish timing. */
 ({ type: "Timer"; 
 /**  Timer name. */
@@ -167,6 +177,16 @@ tag: string;
 id: string; 
 /**  Only fields the person filled in. */
 answers: Answer[] }) & { at?: never; dismiss?: never; file?: never; links?: never } | 
+/**  Log a group of explicit answers in a single entry. */
+({ type: "Survey"; 
+/**  Note tracker that owns these fields. */
+tag: string; 
+/**  New entry identifier. */
+id: string; 
+/**  Time of the check-in. */
+at: number | null; 
+/**  Only fields the person filled in. */
+answers: Answer[] }) & { dismiss?: never; file?: never; links?: never } | 
 /**  Start or finish timing. */
 ({ type: "Timer"; 
 /**  Timer name. */
@@ -196,6 +216,10 @@ export type JournalView_Deserialize =
 { status: "Ready"; 
 /**  Portable backup. */
 saved: string; 
+/**  Optional smaller working copy with the selected week and all later notes. */
+active: string; 
+/**  Older notes and source metadata omitted from the working copy. */
+history: string; 
 /**  Latest first. */
 entries: Entry[]; 
 /**  Board and its daily statistics. */
@@ -215,6 +239,10 @@ export type JournalView_Serialize =
 { status: "Ready"; 
 /**  Portable backup. */
 saved: string; 
+/**  Optional smaller working copy with the selected week and all later notes. */
+active: string; 
+/**  Older notes and source metadata omitted from the working copy. */
+history: string; 
 /**  Latest first. */
 entries: Entry[]; 
 /**  Board and its daily statistics. */
@@ -257,6 +285,7 @@ export type Report = {
 	running: string[],
 	nomie: boolean,
 	surveys: string[],
+	forms: string[],
 	suggestions: Suggestion[],
 	questions: Question[],
 };

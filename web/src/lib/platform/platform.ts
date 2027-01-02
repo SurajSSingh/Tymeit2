@@ -5,14 +5,25 @@ import type { KeyValueStore } from "effect/persistence";
 import type { Backend } from "./backend.ts";
 import type { Notifications } from "./notifications.ts";
 
+/** Offer an installed update. The current session chooses when to reload. */
+export class Updates extends Context.Service<
+  Updates,
+  {
+    readonly watch: (offer: (apply: () => void) => void, signal: AbortSignal) => void;
+  }
+>()("web/lib/platform/Updates") {}
+
 /** Compare and replace a key in the same transaction. */
 export class AtomicWrite extends Context.Service<
   AtomicWrite,
   {
+    /** Paired stores can update or remove a second key in the same transaction. */
+    readonly paired: boolean;
     readonly replace: (
       key: string,
       expected: string | undefined,
       value: string,
+      pair?: { key: string; value: string | undefined },
     ) => Effect.Effect<boolean, KeyValueStore.KeyValueStoreError>;
   }
 >()("web/lib/platform/AtomicWrite") {}
@@ -23,6 +34,7 @@ export class AtomicWrite extends Context.Service<
  * type errors, then describe its behaviour in `contract.ts`.
  */
 export type Platform =
+  | Updates
   | AtomicWrite
   | Backend
   | HttpClient.HttpClient

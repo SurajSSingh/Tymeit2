@@ -33,7 +33,7 @@
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const after = t.kind === "Timer" ? $state.snapshot(questions) : [];
+    const after = t.kind === "Timer" || t.kind === "Note" ? $state.snapshot(questions) : [];
     if (await journal.run({ ...t, after, picks, type: initial ? "Update" : "Create" })) close();
   }
 </script>
@@ -97,8 +97,8 @@
         Step<input class="field" type="number" step="any" required bind:value={t.step} />
       </label>
     </div>
-  {:else if t.kind === "Timer"}
-    <Questions {journal} bind:questions exclude={t.tag} />
+  {:else if t.kind === "Timer" || t.kind === "Note"}
+    <Questions survey={t.kind === "Note"} {journal} bind:questions exclude={t.tag} />
   {:else if t.kind === "Choice"}
     <label>Choices, separated by commas<input class="field" required bind:value={choices} /></label>
   {:else if t.kind === "Count" || t.kind === "Number"}

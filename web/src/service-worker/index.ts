@@ -3,7 +3,7 @@ declare const self: ServiceWorkerGlobalScope;
 declare const FILES: readonly string[];
 declare const VERSION: string;
 
-// Each build gets its own cache. A new version takes over once every window of the old one closes.
+// Each build gets its own cache. A new version waits for consent or all old windows to close.
 const SHELL = self.registration.scope;
 const prefix = `tymeit:${SHELL}:`;
 const CACHE = prefix + VERSION;
@@ -11,6 +11,10 @@ const files = new Set(FILES.map((file) => new URL(file, SHELL).href));
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...files])));
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === "apply-update") event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {

@@ -4,7 +4,7 @@ import { KeyValueStore } from "effect/persistence";
 
 import { Backend } from "./backend.ts";
 import { Notifications } from "./notifications.ts";
-import { AtomicWrite, type Platform } from "./platform.ts";
+import { AtomicWrite, Updates, type Platform } from "./platform.ts";
 
 class Mismatch extends Schema.TaggedError<Mismatch, { readonly brand: unique symbol }>()(
   "Mismatch",
@@ -18,6 +18,15 @@ const expectEqual = (actual: unknown, expected: unknown) =>
   Equal.equals(actual, expected) ? Effect.void : Effect.fail(new Mismatch({ actual, expected }));
 
 type Check = Effect.Effect<void, unknown, Platform>;
+
+const watchesUpdates: Check = Effect.gen(function* () {
+  const updates = yield* Updates;
+  let offered = false;
+  updates.watch(() => {
+    offered = true;
+  }, AbortSignal.abort());
+  yield* expectEqual(offered, false);
+});
 
 const saysItsVersion: Check = Effect.gen(function* () {
   const { version } = yield* Backend.use((backend) => backend.about);
@@ -96,6 +105,13 @@ const stores: Check = Effect.gen(function* () {
   yield* expectEqual(results.filter(Boolean).length, 1);
   yield* expectEqual(yield* store.get("a"), results[0] === true ? "1" : "2");
   yield* expectEqual(yield* writer.replace("contract:a", "stale", "3"), false);
+  if (writer.paired) {
+    const pair = { key: "contract:b", value: "history" };
+    yield* expectEqual(yield* writer.replace("contract:a", "stale", "3", pair), false);
+    yield* expectEqual(yield* store.get("b"), undefined);
+    yield* expectEqual(yield* writer.replace("contract:a", yield* store.get("a"), "3", pair), true);
+    yield* expectEqual(yield* store.get("b"), "history");
+  }
   yield* store.set("a", "1");
   yield* store.set("a", 'ünï\n"quoted"');
   yield* store.set("b", "2");
@@ -144,6 +160,7 @@ export const contract = {
   "records a measurement": journal,
   "saves timer answers": stopwatch,
   "imports timer suggestions": suggestions,
+  "can cancel update notices": watchesUpdates,
   "says its version": saysItsVersion,
   "stores values": stores,
   "stores any text": storesAnyText,

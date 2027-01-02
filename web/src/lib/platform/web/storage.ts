@@ -16,7 +16,8 @@ export function webStorage(database: string) {
 
   return Layer.merge(
     Layer.succeed(AtomicWrite, {
-      replace: (key, expected, value) =>
+      paired: true,
+      replace: (key, expected, value, pair) =>
         run("replace", () =>
           store("readwrite", (bucket) => {
             let matched = false;
@@ -24,6 +25,10 @@ export function webStorage(database: string) {
             request.onsuccess = () => {
               if (request.result === expected) {
                 bucket.put(value, key);
+                if (pair) {
+                  if (pair.value === undefined) bucket.delete(pair.key);
+                  else bucket.put(pair.value, pair.key);
+                }
                 matched = true;
               }
             };

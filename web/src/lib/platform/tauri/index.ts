@@ -2,7 +2,7 @@ import { fetch } from "@tauri-apps/plugin-http";
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import type { PlatformLayer } from "../platform.ts";
+import { Updates, type PlatformLayer } from "../platform.ts";
 import { TauriBackend } from "./backend.ts";
 import { TauriNotifications } from "./notifications.ts";
 import { TauriStorage } from "./storage.ts";
@@ -14,6 +14,7 @@ const TauriHttp = FetchHttpClient.layer.pipe(
 
 /** The desktop app. */
 export const TauriPlatform: PlatformLayer = Layer.mergeAll(
+  Layer.succeed(Updates, { watch: () => undefined }),
   TauriBackend,
   TauriNotifications,
   TauriHttp,
